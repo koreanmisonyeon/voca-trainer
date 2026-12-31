@@ -1,0 +1,3319 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>보카 트레이너</title>
+
+  <!-- PWA & Safari Add to Dock / Home Screen -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="보카 트레이너" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#F8FAFC" />
+
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='32' fill='%234F46E5'/%3E%3Cpath d='M32 42c0-4 3-7 7-7h18c5 0 7 3 7 7v48c0-4-3-7-7-7H39c-4 0-7 3-7 7V42z' fill='%23E8ECFF'/%3E%3Cpath d='M96 42c0-4-3-7-7-7H71c-5 0-7 3-7 7v48c0-4-3-7-7-7h18c4 0 7 3 7 7V42z' fill='%23FFFFFF'/%3E%3Cpath d='M92 24l2.5 6.5L101 33l-6.5 2.5L92 42l-2.5-6.5L83 33l6.5-2.5L92 24z' fill='%23FFF1D6'/%3E%3C/svg%3E" />
+  <link id="apple-icon-link" rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='42' fill='%234F46E5'/%3E%3Cpath d='M44 58c0-5 4-9 9-9h26c7 0 11 4 11 10v68c0-5-4-9-11-9H53c-5 0-9 4-9 9V58z' fill='%23E8ECFF'/%3E%3Cpath d='M136 58c0-5-4-9-9-9h-26c-7 0-11 4-11 10v68c0-5-4-9-11-9h26c5 0 9 4 9 9V58z' fill='%23FFFFFF'/%3E%3Cpath d='M130 32l3.5 9 9 3.5-9 3.5-3.5 9-3.5-9-9-3.5 9-3.5 3.5-9z' fill='%23FFF1D6'/%3E%3C/svg%3E" />
+
+  <!-- Single Static Webfont: Pretendard -->
+  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard-dynamic-subset.min.css" />
+
+  <style>
+    :root {
+      --font-sans: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif;
+
+      /* Palette */
+      --bg: #F8FAFC;
+      --surface: #FFFFFF;
+      --surface-soft: #F8FAFC;
+      --surface-muted: #F1F5F9;
+      --border: #E2E8F0;
+      --border-hover: #CBD5E1;
+
+      --text-1: #0F172A;
+      --text-2: #475569;
+      --text-3: #64748B;
+
+      --brand: #4F46E5;
+      --brand-hover: #4338CA;
+      --brand-soft: #EEF2FF;
+      --brand-border: #C7D2FE;
+
+      --success: #059669;
+      --success-soft: #ECFDF5;
+      --success-border: #A7F3D0;
+
+      --danger: #DC2626;
+      --danger-soft: #FEF2F2;
+      --danger-border: #FECACA;
+
+      --amber: #D97706;
+      --amber-soft: #FFFBEB;
+      --amber-border: #FDE68A;
+
+      --r-xl: 20px;
+      --r-lg: 14px;
+      --r-md: 10px;
+      --r-full: 9999px;
+
+      --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
+      --shadow-sm: 0 4px 16px rgba(15, 23, 42, 0.04);
+      --shadow-md: 0 14px 36px rgba(15, 23, 42, 0.12);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0;
+      background: var(--bg);
+      color: var(--text-1);
+      font-family: var(--font-sans);
+      font-size: 14.5px;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      word-break: keep-all;
+      overflow-x: hidden;
+    }
+    button, input, textarea, select { font-family: inherit; color: inherit; }
+    button { border: none; background: none; padding: 0; cursor: pointer; }
+    .hidden { display: none !important; }
+    .tnum { font-variant-numeric: tabular-nums; }
+
+    /* App Shell & Generous Outer Margins */
+    .app-shell { min-height: 100vh; display: flex; flex-direction: column; }
+    .container {
+      width: 100%; max-width: 1200px; margin: 0 auto;
+      padding: 32px 44px 56px;
+    }
+    .header-inner {
+      width: 100%; max-width: 1200px; margin: 0 auto;
+      height: 64px; padding: 0 44px;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    @media (max-width: 1024px) {
+      .header-inner { padding: 0 28px; }
+      .container { padding: 24px 28px 48px; }
+    }
+    @media (max-width: 980px) {
+      .header-inner { padding: 0 16px; }
+      .container { padding: 20px 16px 96px; }
+    }
+    @media (max-width: 640px) {
+      .container { padding: 18px 16px 96px; }
+    }
+
+    .focus-container {
+      width: 100%; max-width: 760px; margin: 0 auto;
+      padding: calc(20px + env(safe-area-inset-top)) 20px 290px;
+    }
+
+    /* Sticky Top Header */
+    .top-header {
+      position: sticky; top: 0; z-index: 30;
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border);
+      padding-top: env(safe-area-inset-top);
+    }
+    .header-inner > div > button,
+    .header-inner > button,
+    .header-inner .pill-btn,
+    .header-inner .dtab-btn,
+    .header-inner .badge {
+      white-space: nowrap; flex-shrink: 0;
+    }
+    .header-left-group {
+      display: flex; align-items: center; gap: 8px;
+      flex: 1; min-width: 0; overflow: hidden;
+    }
+    .brand-btn {
+      display: inline-flex; align-items: center; gap: 10px;
+      font-size: 18px; font-weight: 800; letter-spacing: -0.025em; color: var(--text-1);
+      flex-shrink: 0;
+    }
+    .deck-crumb {
+      font-size: 15px; font-weight: 700; color: var(--text-1);
+      min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .header-cat-badge { flex-shrink: 0; }
+    @media (max-width: 440px) {
+      .header-cat-badge { display: none; }
+    }
+
+    /* Responsive Header Right Actions (Desktop Pills vs Mobile Circular Button) */
+    .header-actions-desktop { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .header-actions-mobile { display: none; position: relative; flex-shrink: 0; }
+    @media (max-width: 840px) {
+      .header-actions-desktop { display: none; }
+      .header-actions-mobile { display: flex; align-items: center; }
+    }
+    .mobile-menu-trigger {
+      position: relative;
+      width: 38px; height: 38px; border-radius: 50%;
+      background: var(--surface-soft); border: 1px solid var(--border);
+      color: var(--text-1);
+      display: inline-flex; align-items: center; justify-content: center;
+      transition: all 0.15s ease; flex-shrink: 0;
+    }
+    .mobile-menu-trigger:hover,
+    .mobile-menu-trigger.active {
+      background: var(--brand-soft); border-color: var(--brand); color: var(--brand);
+    }
+    .mobile-menu-dot {
+      position: absolute; top: 3px; right: 3px;
+      width: 9px; height: 9px; border-radius: 50%;
+      background: var(--amber); border: 2px solid #FFFFFF;
+    }
+    .mobile-menu-popover {
+      position: absolute; top: calc(100% + 10px); right: 0;
+      width: min(320px, calc(100vw - 24px));
+      z-index: 210; background: #FFFFFF; border: 1px solid var(--border);
+      border-radius: 18px; padding: 12px; box-shadow: var(--shadow-md);
+      white-space: normal !important; word-break: keep-all; text-align: left;
+      display: flex; flex-direction: column; gap: 8px;
+      animation: slideUp 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .mmenu-item {
+      width: 100%; padding: 12px 14px; border-radius: 12px;
+      background: var(--surface-soft); border: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      text-align: left; white-space: normal !important;
+      transition: all 0.14s ease;
+    }
+    .mmenu-item:hover { background: var(--brand-soft); border-color: var(--brand-border); }
+    .mmenu-round-box {
+      padding: 12px 14px; border-radius: 12px;
+      background: var(--surface-soft); border: 1px solid var(--border);
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .mmenu-round-pills {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+    }
+    .mmenu-round-pill {
+      height: 34px; border-radius: 9px;
+      background: #FFFFFF; border: 1.5px solid var(--border);
+      font-size: 13px; font-weight: 600; color: var(--text-2);
+      display: inline-flex; align-items: center; justify-content: center;
+      transition: all 0.14s ease;
+    }
+    .mmenu-round-pill.active {
+      background: var(--brand-soft); border-color: var(--brand);
+      color: var(--brand); font-weight: 700;
+    }
+
+    /* Sticky Top Header */
+    .top-header {
+      position: sticky; top: 0; z-index: 30;
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border);
+      padding-top: env(safe-area-inset-top);
+    }
+    .header-inner > div > button,
+    .header-inner > button,
+    .header-inner .pill-btn,
+    .header-inner .dtab-btn,
+    .header-inner .badge {
+      white-space: nowrap; flex-shrink: 0;
+    }
+    .brand-btn {
+      display: inline-flex; align-items: center; gap: 10px;
+      font-size: 18px; font-weight: 800; letter-spacing: -0.025em; color: var(--text-1);
+    }
+    .deck-crumb {
+      font-size: 15px; font-weight: 700; color: var(--text-1);
+      max-width: 210px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    @media (max-width: 640px) { .deck-crumb { max-width: 110px; } }
+
+    /* Desktop Center Tabs (> 980px ONLY) */
+    .desktop-tabs { display: flex; align-items: center; gap: 6px; height: 64px; flex-shrink: 0; }
+    @media (max-width: 980px) { .desktop-tabs { display: none; } }
+    .dtab-btn {
+      position: relative; height: 100%; padding: 0 16px;
+      font-size: 14.5px; font-weight: 600; color: var(--text-2);
+      display: inline-flex; align-items: center; gap: 7px;
+      white-space: nowrap; transition: color 0.15s ease;
+    }
+    .dtab-btn:hover { color: var(--text-1); }
+    .dtab-btn.active { color: var(--brand); font-weight: 700; }
+    .dtab-btn.active::after {
+      content: ""; position: absolute; bottom: 0; left: 10px; right: 10px;
+      height: 2.5px; border-radius: 3px 3px 0 0; background: var(--brand);
+    }
+
+    /* Fixed Bottom Tab Bar (<= 980px ONLY) */
+    .bottom-nav {
+      display: none;
+      position: fixed; bottom: 0; left: 0; right: 0; z-index: 40;
+      height: calc(64px + env(safe-area-inset-bottom));
+      background: #FFFFFF; border-top: 1px solid var(--border);
+      box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.05);
+      padding: 6px 12px calc(6px + env(safe-area-inset-bottom));
+      align-items: center;
+    }
+    @media (max-width: 980px) { .bottom-nav { display: flex; } }
+    .bottom-nav-inner {
+      width: 100%; max-width: 520px; margin: 0 auto;
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+    }
+    .mnav-btn {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 3px; height: 50px; border-radius: 12px;
+      font-size: 12px; font-weight: 600; color: var(--text-2);
+      transition: all 0.15s ease;
+    }
+    .mnav-btn.active { color: var(--brand); font-weight: 700; background: var(--brand-soft); }
+
+    /* Cards & Controls */
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--r-xl); padding: 24px; box-shadow: var(--shadow-sm);
+    }
+    .card-soft {
+      background: var(--surface-soft); border: 1px solid var(--border);
+      border-radius: var(--r-lg); padding: 14px 16px;
+    }
+
+    .pill-btn {
+      height: 36px; display: inline-flex; align-items: center; gap: 6px;
+      padding: 0 13px; border-radius: var(--r-full);
+      background: var(--surface-soft); border: 1px solid var(--border);
+      color: var(--text-2); font-size: 13px; font-weight: 600;
+      transition: all 0.15s ease; white-space: nowrap;
+    }
+    .pill-btn:hover { background: var(--surface-muted); border-color: var(--border-hover); color: var(--text-1); }
+    .pill-btn.active { background: var(--brand-soft); border-color: var(--brand); color: var(--brand); font-weight: 700; }
+    .pill-btn.mint { background: var(--success-soft); border-color: var(--success-border); color: var(--success); font-weight: 700; }
+    .pill-btn.amber { background: var(--amber-soft); border-color: var(--amber-border); color: var(--amber); font-weight: 700; }
+
+    .badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 3px 10px; border-radius: var(--r-full);
+      font-size: 12px; font-weight: 700; white-space: nowrap;
+    }
+    .badge-brand { background: var(--brand-soft); color: var(--brand); }
+    .badge-mint { background: var(--success-soft); color: var(--success); }
+    .badge-amber { background: var(--amber-soft); color: var(--amber); }
+    .badge-rose { background: var(--danger-soft); color: var(--danger); }
+    .badge-muted { background: var(--surface-muted); color: var(--text-2); }
+
+    .status-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; display: inline-block; }
+    .dot-mint { background: var(--success); }
+    .dot-gray { background: #94A3B8; }
+    .dot-amber { background: var(--amber); }
+
+    .btn {
+      min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 0 18px; border-radius: 12px;
+      font-size: 14.5px; font-weight: 700; transition: all 0.15s ease; white-space: nowrap;
+    }
+    .btn:active:not(:disabled) { transform: scale(0.985); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-lg { min-height: 48px; font-size: 15px; }
+    .btn-sm { min-height: 38px; padding: 0 14px; font-size: 13.5px; border-radius: 10px; }
+    .btn-xs { min-height: 30px; padding: 0 10px; font-size: 12px; border-radius: 8px; }
+    .btn-primary { background: var(--brand); color: #FFFFFF; }
+    .btn-primary:hover:not(:disabled) { background: var(--brand-hover); }
+    .btn-outline { background: var(--surface); border: 1px solid var(--border); color: var(--text-1); }
+    .btn-outline:hover:not(:disabled) { background: var(--surface-soft); border-color: var(--border-hover); }
+    .btn-brand-soft { background: var(--brand-soft); color: var(--brand); }
+    .btn-brand-soft:hover:not(:disabled) { background: #E0E7FF; }
+    .btn-mint { background: var(--success); color: #FFFFFF; }
+    .btn-mint:hover:not(:disabled) { background: #047857; }
+    .btn-rose { background: var(--danger); color: #FFFFFF; }
+    .btn-rose:hover:not(:disabled) { background: #B91C1C; }
+    .btn-rose-soft { background: var(--danger-soft); color: var(--danger); }
+    .btn-rose-soft:hover:not(:disabled) { background: #FEE2E2; }
+    .btn-amber-soft { background: var(--amber-soft); color: var(--amber); border: 1px solid var(--amber-border); }
+    .btn-amber-soft:hover:not(:disabled) { background: #FEF3C7; }
+    .w-full { width: 100%; }
+
+    .choice-group { display: flex; flex-wrap: wrap; gap: 8px; }
+    .choice-pill {
+      min-height: 38px; padding: 0 14px; border-radius: 12px;
+      background: var(--surface-soft); border: 1.5px solid var(--border);
+      color: var(--text-2); font-size: 13.5px; font-weight: 600;
+      display: inline-flex; align-items: center; gap: 6px; transition: all 0.15s ease;
+    }
+    .choice-pill:hover { border-color: var(--border-hover); color: var(--text-1); }
+    .choice-pill.active { background: var(--brand-soft); border-color: var(--brand); color: var(--brand); font-weight: 700; }
+
+    .segmented {
+      display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr;
+      background: var(--surface-muted); padding: 4px; border-radius: 12px; gap: 4px; width: 100%;
+    }
+    .seg-btn {
+      min-height: 36px; padding: 0 12px; border-radius: 9px;
+      font-size: 13.5px; font-weight: 600; color: var(--text-2); transition: all 0.15s ease;
+    }
+    .seg-btn.active { background: var(--surface); color: var(--text-1); font-weight: 700; box-shadow: var(--shadow-xs); }
+
+    .input, .textarea, .custom-select {
+      width: 100%; padding: 11px 14px; border-radius: var(--r-md);
+      border: 1px solid var(--border); background: var(--surface-soft);
+      font-size: 15px; font-weight: 500; color: var(--text-1);
+      outline: none; transition: all 0.15s ease;
+    }
+    .input:focus, .textarea:focus, .custom-select:focus {
+      background: var(--surface); border-color: var(--brand);
+      box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
+    }
+    .textarea { resize: vertical; line-height: 1.55; }
+
+    /* Vault View */
+    .home-head {
+      margin-bottom: 28px; display: flex; justify-content: space-between;
+      align-items: flex-end; gap: 16px; flex-wrap: wrap;
+    }
+    .home-title { font-size: 24px; font-weight: 800; letter-spacing: -0.025em; color: var(--text-1); line-height: 1.3; margin: 0; }
+    .home-sub { font-size: 14.5px; color: var(--text-2); margin: 6px 0 0; }
+    .deck-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 20px; }
+    @media (max-width: 400px) { .deck-grid { grid-template-columns: 1fr; } }
+
+    .deck-card {
+      position: relative;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--r-xl); padding: 22px 24px;
+      display: flex; flex-direction: column; justify-content: space-between;
+      cursor: pointer; box-shadow: var(--shadow-sm);
+      transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+    }
+    .deck-card:hover { border-color: var(--brand); transform: translateY(-2px); box-shadow: var(--shadow-md); }
+    .deck-card-top { display: flex; align-items: center; gap: 14px; }
+    .deck-icon-box { width: 44px; height: 44px; border-radius: 12px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; background: var(--brand-soft); }
+    .deck-card-title { font-size: 16px; font-weight: 600; letter-spacing: -0.015em; line-height: 1.35; color: var(--text-1); }
+    .deck-card-meta { display: flex; align-items: center; gap: 8px; margin-top: 5px; }
+    .deck-card-more {
+      width: 32px; height: 32px; border-radius: 50%; padding: 0;
+      display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .deck-card-bottom { margin-top: 20px; display: flex; flex-direction: column; gap: 8px; }
+    .deck-card-progress-row { display: flex; justify-content: space-between; align-items: center; font-size: 13.5px; color: var(--text-2); }
+    .deck-menu-popover {
+      position: absolute; top: 58px; right: 20px; z-index: 60;
+      width: 170px; background: #FFFFFF; border: 1px solid var(--border);
+      border-radius: 14px; padding: 6px; box-shadow: var(--shadow-md);
+      display: flex; flex-direction: column; gap: 2px;
+    }
+    .deck-menu-item {
+      width: 100%; padding: 9px 12px; border-radius: 9px; text-align: left;
+      font-size: 13.5px; font-weight: 600; color: var(--text-1);
+      display: flex; align-items: center; gap: 8px; transition: background 0.12s ease;
+    }
+    .deck-menu-item:hover { background: var(--surface-muted); }
+    .deck-menu-item.danger { color: var(--danger); }
+    .deck-menu-item.danger:hover { background: var(--danger-soft); }
+
+    /* Tab 1: 학습 2-Column Layout */
+    .study-layout {
+      display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(300px, 0.95fr);
+      gap: 24px; align-items: start;
+    }
+    @media (max-width: 900px) { .study-layout { grid-template-columns: 1fr; } }
+
+    .day-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; }
+    @media (max-width: 480px) {
+      .day-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    }
+    .day-tile:hover { background: var(--surface); border-color: var(--brand); transform: translateY(-1px); }
+    .day-tile.inprogress { background: #F5F7FF; border-color: var(--brand-border); }
+    .day-tile.done { background: var(--success-soft); border-color: var(--success-border); }
+    .day-tile.mastered { background: var(--amber-soft); border-color: var(--amber-border); }
+    .day-tile.selected {
+      background: #F5F6FF; border: 2px solid var(--brand);
+      box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
+    }
+
+    .quick-action-btn {
+      width: 100%; padding: 12px; border-radius: 12px;
+      background: var(--surface-soft); border: 1px solid var(--border);
+      display: flex; align-items: center; gap: 12px; text-align: left;
+      transition: all 0.15s ease;
+    }
+    .quick-action-btn:hover { background: var(--brand-soft); border-color: var(--brand); transform: translateY(-1px); }
+    .quick-action-icon {
+      width: 36px; height: 36px; border-radius: 10px;
+      background: var(--surface); border: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0; color: var(--brand);
+    }
+
+    /* Tab 2: 실전 훈련 (Equal Height Cards) */
+    .practice-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: stretch; }
+    @media (max-width: 900px) { .practice-grid { grid-template-columns: 1fr; } }
+    .practice-card { display: flex; flex-direction: column; height: 100%; gap: 16px; }
+    .practice-cta { margin-top: auto; padding-top: 8px; }
+    .match-target-box {
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+      margin-top: 14px; padding: 12px 14px; border-radius: 12px;
+      background: #F8FAFC; border: 1px solid #E2E8F0;
+      font-size: 13px; color: var(--text-2); line-height: 1.45;
+    }
+    .match-target-box strong { color: var(--brand); font-weight: 700; }
+
+    /* Tab 3: 리포트 (Desktop 2-Col Stretch + Mobile AI at Very Bottom) */
+    .report-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: stretch; }
+    .report-card { display: flex; flex-direction: column; height: 100%; gap: 14px; }
+    .report-notes { grid-column: 1 / -1; }
+    .report-chart-body { flex: 1; display: flex; align-items: center; justify-content: center; width: 100%; min-height: 160px; }
+
+    @media (max-width: 900px) {
+      .report-grid { display: flex; flex-direction: column; gap: 18px; }
+      .report-grass { order: 1; }
+      .report-mastery { order: 2; }
+      .report-chart { order: 3; }
+      .report-notes { order: 4; }
+      .report-ai { order: 99; }
+    }
+
+    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    @media (max-width: 760px) { .two-col { grid-template-columns: 1fr; } }
+
+    /* Round Selector Popover (Explicitly normal white-space) */
+    .popover-anchor { position: relative; }
+    .round-popover {
+      position: absolute; top: calc(100% + 8px); right: 0;
+      width: 330px; max-width: calc(100vw - 24px);
+      z-index: 200; background: #FFFFFF; border: 1px solid var(--border);
+      border-radius: 18px; padding: 12px; box-shadow: var(--shadow-md);
+      white-space: normal !important; text-align: left;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .round-opt {
+      display: flex; flex-direction: column; align-items: stretch;
+      width: 100%; padding: 12px 14px; border-radius: 12px;
+      text-align: left; white-space: normal !important; gap: 5px;
+      border: 1.5px solid transparent; transition: all 0.15s ease;
+    }
+    .round-opt:hover { background: var(--surface-soft); }
+    .round-opt.active { background: var(--brand-soft); border-color: var(--brand); }
+    .round-opt-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .round-opt-title { font-size: 14px; font-weight: 700; color: var(--text-1); white-space: nowrap; }
+    .round-opt-desc {
+      display: block; width: 100%; font-size: 13px; line-height: 1.5;
+      color: var(--text-2); white-space: normal !important; word-break: keep-all; margin: 0;
+    }
+
+    /* Progress, Quiz, Timers & Bottom Feedback Sheet */
+    .progress-track { width: 100%; height: 6px; border-radius: var(--r-full); background: var(--surface-muted); overflow: hidden; }
+    .progress-fill { height: 100%; border-radius: var(--r-full); background: var(--brand); transition: width 0.3s ease; }
+
+    .opt-btn {
+      width: 100%; min-height: 52px; padding: 12px 16px; border-radius: var(--r-lg);
+      border: 1.5px solid var(--border); background: var(--surface-soft);
+      text-align: left; font-size: 15.5px; font-weight: 600; color: var(--text-1);
+      display: flex; align-items: center; gap: 12px; transition: all 0.15s ease;
+    }
+    .opt-btn:hover:not(:disabled) { border-color: var(--brand); background: var(--brand-soft); }
+    .opt-btn.correct { border-color: var(--success); background: var(--success-soft); color: var(--success); font-weight: 700; }
+    .opt-btn.wrong { border-color: var(--danger); background: var(--danger-soft); color: var(--danger); font-weight: 700; }
+    .opt-num {
+      width: 28px; height: 28px; border-radius: 50%;
+      background: var(--surface); border: 1px solid var(--border); color: var(--text-2);
+      font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+
+    .radial-timer-wrap { position: relative; width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .radial-timer-svg { transform: rotate(-90deg); width: 44px; height: 44px; display: block; }
+    .radial-timer-bg { fill: none; stroke: var(--surface-muted); stroke-width: 4; }
+    .radial-timer-ring { fill: none; stroke: var(--brand); stroke-width: 4; stroke-linecap: round; transition: stroke-dashoffset 0.1s linear, stroke 0.2s ease; }
+    .radial-timer-text { position: absolute; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .timer-bar-track { width: 100%; height: 6px; border-radius: var(--r-full); background: var(--surface-muted); overflow: hidden; margin-bottom: 18px; }
+    .timer-bar-fill { height: 100%; width: 100%; border-radius: var(--r-full); background: var(--brand); transition: width 0.1s linear, background-color 0.2s ease; }
+    .timer-urgent { animation: timerPulse 0.85s ease-in-out infinite; }
+    @keyframes timerPulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.72; transform: scale(1.05); } }
+
+    .feedback-sheet {
+      position: fixed; bottom: 0; left: 0; right: 0; z-index: 45;
+      border-top: 1.5px solid var(--border);
+      padding: 20px 20px calc(20px + env(safe-area-inset-bottom));
+      box-shadow: 0 -10px 30px rgba(15, 23, 42, 0.08);
+      animation: slideUp 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .feedback-sheet.ok { background: var(--success-soft); border-color: var(--success-border); }
+    .feedback-sheet.no { background: var(--danger-soft); border-color: var(--danger-border); }
+    .fb-title { font-size: 21px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.35; margin: 0; }
+    .fb-memo-input { height: 44px; padding: 0 14px !important; background: var(--surface) !important; }
+    .fb-next-btn { min-height: 50px; font-size: 16px; font-weight: 700; }
+
+    /* Word Match */
+    .match-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    @media (max-width: 420px) { .match-grid { gap: 10px; } }
+    .match-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+    .match-tile {
+      min-height: 62px; padding: 12px 10px; border-radius: var(--r-lg);
+      border: 1.5px solid var(--border); background: var(--surface);
+      font-size: 14.5px; font-weight: 700; color: var(--text-1);
+      display: flex; align-items: center; justify-content: center; text-align: center;
+      word-break: break-word; overflow-wrap: anywhere;
+      transition: all 0.15s ease;
+    }
+    .match-tile:hover:not(.matched) { border-color: var(--brand); background: var(--surface-soft); }
+    .match-tile.selected { border-color: var(--brand); background: var(--brand-soft); color: var(--brand); transform: scale(1.015); }
+    .match-tile.matched { border-color: var(--success); background: var(--success-soft); color: var(--success); opacity: 0.35; pointer-events: none; }
+    .match-tile.shake { border-color: var(--danger); background: var(--danger-soft); color: var(--danger); animation: shakeX 0.34s ease; }
+
+    /* Heatmap & Pipeline */
+    .heatmap-grid { display: grid; grid-template-columns: repeat(10, 1fr); gap: 7px; }
+    .heat-cell { aspect-ratio: 1; border-radius: 7px; background: var(--surface-muted); }
+    .heat-1 { background: #C7D2FE; }
+    .heat-2 { background: #818CF8; }
+    .heat-3 { background: #4F46E5; }
+    .heat-4 { background: #3730A3; }
+    .pipeline-bar { width: 100%; height: 12px; border-radius: var(--r-full); background: var(--surface-muted); display: flex; overflow: hidden; }
+
+    /* Modals, Drop Overlay & Toast */
+    .modal-backdrop {
+      position: fixed; inset: 0; z-index: 50;
+      background: rgba(15, 23, 42, 0.42); backdrop-filter: blur(3px);
+      display: flex; align-items: flex-end; justify-content: center;
+    }
+    @media (min-width: 600px) { .modal-backdrop { align-items: center; padding: 20px; } }
+    .modal-panel {
+      background: var(--surface); width: 100%; max-width: 560px; max-height: 90vh;
+      overflow-y: auto; border-radius: 24px 24px 0 0; padding: 24px;
+      box-shadow: var(--shadow-md); animation: slideUp 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    @media (min-width: 600px) { .modal-panel { border-radius: 24px; } }
+
+    .drop-overlay {
+      position: fixed; inset: 0; z-index: 70;
+      background: rgba(79, 70, 229, 0.94); color: #FFFFFF;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; padding: 24px; gap: 12px;
+    }
+    .toast {
+      position: fixed; bottom: calc(82px + env(safe-area-inset-bottom)); left: 50%;
+      transform: translateX(-50%); z-index: 65;
+      background: var(--text-1); color: #FFFFFF; padding: 12px 20px; border-radius: var(--r-full);
+      font-size: 13.5px; font-weight: 700; box-shadow: var(--shadow-md);
+      display: inline-flex; align-items: center; gap: 8px; white-space: nowrap;
+    }
+    @media (min-width: 981px) { .toast { bottom: 28px; } }
+
+    .preview-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .preview-table th, .preview-table td {
+      padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: left;
+      max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .preview-table th { background: var(--surface-soft); font-weight: 700; color: var(--text-2); }
+
+    /* Utilities */
+    .t-xs { font-size: 12px; } .t-sm { font-size: 13px; } .t-base { font-size: 14.5px; }
+    .t-md { font-size: 17px; font-weight: 700; letter-spacing: -0.02em; }
+    .t-lg { font-size: 22px; font-weight: 800; letter-spacing: -0.025em; line-height: 1.3; }
+    .t-hero { font-size: 34px; font-weight: 800; letter-spacing: 0; line-height: 1.2; word-break: normal; }
+    .fw-600 { font-weight: 600; } .fw-700 { font-weight: 700; } .fw-800 { font-weight: 800; }
+    .c-1 { color: var(--text-1); } .c-2 { color: var(--text-2); } .c-3 { color: var(--text-3); }
+    .flex { display: flex; } .flex-col { display: flex; flex-direction: column; }
+    .items-center { align-items: center; } .items-start { align-items: flex-start; }
+    .justify-between { justify-content: space-between; } .justify-center { justify-content: center; }
+    .flex-1 { flex: 1; } .flex-wrap { flex-wrap: wrap; }
+    .gap-1 { gap: 4px; } .gap-2 { gap: 8px; } .gap-3 { gap: 12px; } .gap-4 { gap: 16px; } .gap-5 { gap: 20px; } .gap-6 { gap: 24px; }
+    .mt-1 { margin-top: 4px; } .mt-2 { margin-top: 8px; } .mt-3 { margin-top: 12px; } .mt-4 { margin-top: 16px; }
+    .mb-2 { margin-bottom: 8px; } .mb-3 { margin-bottom: 12px; } .mb-4 { margin-bottom: 16px; } .mb-5 { margin-bottom: 24px; }
+    .text-center { text-align: center; }
+    .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    @keyframes slideUp { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+    @keyframes shakeX { 0%,100%{transform:translateX(0)} 20%{transform:translateX(-6px)} 40%{transform:translateX(6px)} 60%{transform:translateX(-4px)} 80%{transform:translateX(4px)} }
+    .spin { width: 28px; height: 28px; border: 3px solid var(--brand); border-top-color: transparent; border-radius: 50%; animation: rot 0.7s linear infinite; }
+    @keyframes rot { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+  <div id="app" class="app-shell"></div>
+  <div id="modal-root"></div>
+  <div id="global-drop-overlay" class="hidden drop-overlay"></div>
+  <div id="toast" class="hidden toast"></div>
+  <textarea id="copy-helper" style="position:fixed; top:-999px; left:0; opacity:0;" aria-hidden="true"></textarea>
+
+  <script>
+  (() => {
+    'use strict';
+
+    /* =========================================================================
+       1. DUOTONE SVG ICONS
+       ========================================================================= */
+    const Icons = {
+      logo(s = 36) {
+        return `<svg width="${s}" height="${s}" viewBox="0 0 36 36" fill="none"><rect width="36" height="36" rx="10" fill="#EEF2FF"/><path d="M8 12.5C8 11.1 9.1 10 10.5 10H15.5C16.9 10 18 11.1 18 12.5V26C18 24.9 17.1 24 16 24H10.5C9.1 24 8 25.1 8 26.5V12.5Z" fill="#C7D2FE" stroke="#4F46E5" stroke-width="1.75" stroke-linejoin="round"/><path d="M28 12.5C28 11.1 26.9 10 25.5 10H20.5C19.1 10 18 11.1 18 12.5V26C18 24.9 18.9 24 20 24H25.5C26.9 24 28 25.1 28 26.5V12.5Z" fill="#FFFFFF" stroke="#4F46E5" stroke-width="1.75" stroke-linejoin="round"/><path d="M27.5 4.5L28.6 7.4L31.5 8.5L28.6 9.6L27.5 12.5L26.4 9.6L23.5 8.5L26.4 7.4L27.5 4.5Z" fill="#FFFBEB" stroke="#D97706" stroke-width="1.4" stroke-linejoin="round"/></svg>`;
+      },
+      purpose(p, s = 26) {
+        if (p === '토익' || p === '비즈니스') return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none"><rect x="3" y="7" width="18" height="13" rx="3" fill="#C7D2FE" stroke="#4F46E5" stroke-width="1.75"/><path d="M8.5 7V5.5C8.5 4.7 9.2 4 10 4H14C14.8 4 15.5 4.7 15.5 5.5V7" stroke="#4F46E5" stroke-width="1.75"/><path d="M3 12.5H21" stroke="#4F46E5" stroke-width="1.75"/><rect x="10.5" y="11" width="3" height="3" rx="0.8" fill="#FFFFFF" stroke="#4F46E5" stroke-width="1.4"/></svg>`;
+        if (p === '수능/내신') return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none"><path d="M12 4L21 8.5L12 13L3 8.5L12 4Z" fill="#C7D2FE" stroke="#4F46E5" stroke-width="1.75" stroke-linejoin="round"/><path d="M6.5 10.5V16C6.5 17.5 9 19 12 19C15 19 17.5 17.5 17.5 16V10.5" stroke="#4F46E5" stroke-width="1.75" stroke-linecap="round"/></svg>`;
+        return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none"><path d="M4 6.5C4 5.4 4.9 4.5 6 4.5H10.5C11.3 4.5 12 5.2 12 6V19.5C12 18.7 11.3 18 10.5 18H6C4.9 18 4 18.9 4 20V6.5Z" fill="#C7D2FE" stroke="#4F46E5" stroke-width="1.75"/><path d="M20 6.5C20 5.4 19.1 4.5 18 4.5H13.5C12.7 4.5 12 5.2 12 6V19.5C12 18.7 12.7 18 13.5 18H18C19.1 18 20 18.9 20 20V6.5Z" fill="#FFFFFF" stroke="#4F46E5" stroke-width="1.75"/></svg>`;
+      },
+      aiIllus(s = 56) {
+        return `<svg width="${s}" height="${s}" viewBox="0 0 64 64" fill="none"><rect x="8" y="14" width="34" height="27" rx="9" fill="#EEF2FF" stroke="#4F46E5" stroke-width="2"/><path d="M16 41L12 48L22 41" fill="#EEF2FF" stroke="#4F46E5" stroke-width="2" stroke-linejoin="round"/><text x="25" y="32" text-anchor="middle" font-size="13" font-weight="800" fill="#4F46E5" font-family="sans-serif">AI</text><rect x="30" y="28" width="26" height="20" rx="7" fill="#FFFFFF" stroke="#475569" stroke-width="1.8"/><path d="M48 48L52 54L44 48" fill="#FFFFFF" stroke="#475569" stroke-width="1.8" stroke-linejoin="round"/><path d="M36 36H49M36 41H45" stroke="#94A3B8" stroke-width="1.8" stroke-linecap="round"/><path d="M49 9L50.8 13.5L55 15.2L50.8 17L49 21.5L47.2 17L43 15.2L47.2 13.5L49 9Z" fill="#FFFBEB" stroke="#D97706" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
+      },
+      book(s = 18) { return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none"><path d="M4 6.5C4 5.4 4.9 4.5 6 4.5H10.5C11.3 4.5 12 5.2 12 6V19.5C12 18.7 11.3 18 10.5 18H6C4.9 18 4 18.9 4 20V6.5Z" fill="#EEF2FF" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/><path d="M20 6.5C20 5.4 19.1 4.5 18 4.5H13.5C12.7 4.5 12 5.2 12 6V19.5C12 18.7 12.7 18 13.5 18H18C19.1 18 20 18.9 20 20V6.5Z" fill="#FFFFFF" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/></svg>`; },
+      target(s = 18) { return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="8.5" fill="#EEF2FF" stroke="currentColor" stroke-width="1.75"/><circle cx="12" cy="12" r="4.5" fill="#FFFFFF" stroke="currentColor" stroke-width="1.75"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg>`; },
+      sentence(s = 18) { return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none"><rect x="4" y="4" width="16" height="16" rx="3.5" fill="#EEF2FF" stroke="currentColor" stroke-width="1.75"/><path d="M8 9.5H16M8 13H14M8 16.5H12" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg>`; },
+      chart(s = 18) { return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none"><rect x="4" y="12" width="4" height="8" rx="1.5" fill="#EEF2FF" stroke="currentColor" stroke-width="1.75"/><rect x="10" y="8" width="4" height="12" rx="1.5" fill="#ECFDF5" stroke="currentColor" stroke-width="1.75"/><rect x="16" y="4" width="4" height="16" rx="1.5" fill="#FFFBEB" stroke="currentColor" stroke-width="1.75"/></svg>`; },
+      puzzle(s = 20) { return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none"><rect x="3.5" y="4.5" width="7.5" height="6.5" rx="2" fill="#EEF2FF" stroke="#4F46E5" stroke-width="1.75"/><rect x="13" y="4.5" width="7.5" height="6.5" rx="2" fill="#FFFBEB" stroke="#D97706" stroke-width="1.75"/><rect x="3.5" y="13" width="7.5" height="6.5" rx="2" fill="#FFFBEB" stroke="#D97706" stroke-width="1.75"/><rect x="13" y="13" width="7.5" height="6.5" rx="2" fill="#ECFDF5" stroke="#059669" stroke-width="1.75"/></svg>`; },
+      folder(s = 16) { return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none"><path d="M3.5 7.5C3.5 6.4 4.4 5.5 5.5 5.5H9.5L11.5 7.5H18.5C19.6 7.5 20.5 8.4 20.5 9.5V17.5C20.5 18.6 19.6 19.5 18.5 19.5H5.5C4.4 19.5 3.5 18.6 3.5 17.5V7.5Z" fill="#EEF2FF" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/></svg>`; },
+      cloud(s = 16) { return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none"><path d="M7.5 18.5H17C19.2 18.5 21 16.7 21 14.5C21 12.5 19.5 10.8 17.5 10.5C16.8 7.6 14.2 5.5 11.2 5.5C7.8 5.5 5 8.3 5 11.7C5 12 5 12.3 5.1 12.6C3.9 13.2 3 14.5 3 16C3 17.4 4.1 18.5 5.5 18.5H7.5Z" fill="#EEF2FF" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/></svg>`; },
+      trophy(s = 48) { return `<svg width="${s}" height="${s}" viewBox="0 0 48 48" fill="none"><rect width="48" height="48" rx="16" fill="#FFFBEB"/><path d="M16 14H32V22C32 26.4 28.4 30 24 30C19.6 30 16 26.4 16 22V14Z" fill="#FFFFFF" stroke="#D97706" stroke-width="2" stroke-linejoin="round"/><path d="M16 17H12C12 20.5 13.5 23 16 23M32 17H36C36 20.5 34.5 23 32 23" stroke="#D97706" stroke-width="2" stroke-linecap="round"/><path d="M24 30V35M18 35H30" stroke="#D97706" stroke-width="2" stroke-linecap="round"/></svg>`; },
+      repeat(s = 14) { return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none"><path d="M17 3L20 6L17 9" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 11V9C4 7.3 5.3 6 7 6H20" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><path d="M7 21L4 18L7 15" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 13V15C20 16.7 18.7 18 17 18H4" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>`; },
+      speaker(s = 15) { return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none"><path d="M5 9.5H8.5L13.5 5.5V18.5L8.5 14.5H5C4.4 14.5 4 14.1 4 13.5V10.5C4 9.9 4.4 9.5 5 9.5Z" fill="#EEF2FF" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/><path d="M17 9C18.3 10.3 18.3 13.7 17 15" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg>`; },
+      pencil(s = 16) { return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none"><path d="M14.5 5.5L18.5 9.5L8.5 19.5H4.5V15.5L14.5 5.5Z" fill="#FFFBEB" stroke="#475569" stroke-width="1.75" stroke-linejoin="round"/></svg>`; },
+      flame(s = 14) { return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none"><path d="M12.5 3.5C12.5 3.5 18 7.5 18 13.5C18 17 15.3 20 12 20C8.7 20 6 17 6 13.5C6 11 7.2 9 8.5 7.5C8.5 9.5 9.8 10.5 10.5 10.5C10.5 7.5 12.5 3.5 12.5 3.5Z" fill="#FFFBEB" stroke="#D97706" stroke-width="1.75" stroke-linejoin="round"/></svg>`; },
+      sparkle(s = 15) { return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none"><path d="M12 3L14.2 9.8L21 12L14.2 14.2L12 21L9.8 14.2L3 12L9.8 9.8L12 3Z" fill="#EEF2FF" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/></svg>`; },
+      copy(s = 15) { return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none"><rect x="9" y="9" width="11" height="11" rx="2.5" fill="#EEF2FF" stroke="currentColor" stroke-width="1.75"/><path d="M6.5 15H6C4.9 15 4 14.1 4 13V6C4 4.9 4.9 4 6 4H13C14.1 4 15 4.9 15 6V6.5" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg>`; },
+      upload(s = 24) { return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none"><path d="M12 15V5M12 5L8 9M12 5L16 9" stroke="#4F46E5" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16.5V18C5 19.1 5.9 20 7 20H17C18.1 20 19 19.1 19 18V16.5" stroke="#475569" stroke-width="1.9" stroke-linecap="round"/></svg>`; },
+      download(s = 15) { return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none"><path d="M12 4V14M12 14L8 10M12 14L16 10" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 17.5V18.5C5 19.3 5.7 20 6.5 20H17.5C18.3 20 19 19.3 19 18.5V17.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>`; },
+      plus(s = 15) { return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none"><path d="M12 5V19M5 12H19" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/></svg>`; },
+      chevDown(s = 14) { return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none"><path d="M6 9L12 15L18 9" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`; },
+      chevLeft(s = 14) { return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none"><path d="M15 6L9 12L15 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`; },
+      chevRight(s = 16) { return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none"><path d="M9 6L15 12L9 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`; },
+      close(s = 15) { return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none"><path d="M6 6L18 18M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`; },
+      more(s = 16) { return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none"><circle cx="6" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="18" cy="12" r="1.6" fill="currentColor"/></svg>`; },
+      check(s = 14) { return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none"><path d="M5 12.5L9.5 17L19 7.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`; },
+      fbOk(s = 28) { return `<svg width="${s}" height="${s}" viewBox="0 0 28 28" fill="none"><circle cx="14" cy="14" r="12" fill="#FFFFFF" stroke="#059669" stroke-width="2.2"/><path d="M8.5 14.5L12.2 18.2L19.8 10.5" stroke="#059669" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`; },
+      fbNo(s = 28) { return `<svg width="${s}" height="${s}" viewBox="0 0 28 28" fill="none"><circle cx="14" cy="14" r="12" fill="#FFFFFF" stroke="#DC2626" stroke-width="2.2"/><path d="M10 10L18 18M18 10L10 18" stroke="#DC2626" stroke-width="2.5" stroke-linecap="round"/></svg>`; },
+      fbTime(s = 28) { return `<svg width="${s}" height="${s}" viewBox="0 0 28 28" fill="none"><circle cx="14" cy="14.5" r="10.5" fill="#FFFFFF" stroke="#DC2626" stroke-width="2.2"/><path d="M14 9V14.5L17.5 16.5" stroke="#DC2626" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/><path d="M11 3H17" stroke="#DC2626" stroke-width="2.2" stroke-linecap="round"/></svg>`; }
+    };
+
+    /* =========================================================================
+       2. CONFIG, CLEAN INITIAL SAMPLE DATA & HELPERS
+       ========================================================================= */
+    const CFG = {
+      STORE_KEY: 'voca_trainer_store_v6',
+      API_KEY: 'voca_trainer_gemini_key_v6',
+      API_MODEL: 'voca_trainer_gemini_model_v6',
+      IDB_NAME: 'VocaTrainerDB_v6',
+      IDB_STORE: 'kv',
+      FS_OK: ('showSaveFilePicker' in window && 'showOpenFilePicker' in window)
+    };
+
+    const esc = (s) => String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+    const normDay = (d) => String(d == null ? 'DAY 1' : d).trim() || 'DAY 1';
+
+    const shuffle = (arr) => {
+      const a = [...arr];
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    };
+
+    const makeBlank = (sentence, word) => {
+      if (!sentence || !word) return null;
+      const re = new RegExp(`\\b${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[a-z]*\\b`, 'i');
+      return re.test(sentence) ? sentence.replace(re, '______') : null;
+    };
+
+    let toastTimer = null;
+    const showToast = (msg) => {
+      const el = document.getElementById('toast');
+      if (!el) return;
+      el.innerHTML = `${Icons.check(15)}<span>${esc(msg)}</span>`;
+      el.classList.remove('hidden');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add('hidden'), 2600);
+    };
+
+    const copyText = (text, msg = '복사되었습니다') => {
+      const el = document.getElementById('copy-helper');
+      if (el) {
+        el.value = text;
+        el.select();
+        try {
+          if (document.execCommand('copy')) { showToast(msg); return; }
+        } catch {}
+      }
+      try {
+        navigator.clipboard?.writeText(text).then(() => showToast(msg)).catch(() => showToast('복사에 실패했습니다'));
+      } catch {
+        showToast('복사에 실패했습니다');
+      }
+    };
+
+    const speak = (text, rate = 1.0) => {
+      try {
+        if (!('speechSynthesis' in window) || !text) return;
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = 'en-US';
+        u.rate = rate;
+        window.speechSynthesis.speak(u);
+      } catch {}
+    };
+
+    const createSampleBook = () => ({
+      id: 'book_ets_sample',
+      name: 'ETS 토익 필수 보카 · 샘플',
+      purpose: '토익',
+      currentRound: 1,
+      lastStudiedDay: null,
+      dayOrder: ['DAY 1', 'DAY 2', 'DAY 3'],
+      dayProgress: {},
+      wordStats: {},
+      memos: {},
+      history: [],
+      words: [
+        { id: 't1_1', day: 'DAY 1', word: 'submit', meaning: '제출하다', example: 'All applicants must submit their resumes by Friday.', translation: '모든 지원자는 금요일까지 이력서를 제출해야 한다.' },
+        { id: 't1_2', day: 'DAY 1', word: 'revise', meaning: '수정하다, 변경하다', example: 'The team had to revise the project schedule.', translation: '팀은 프로젝트 일정을 수정해야 했다.' },
+        { id: 't1_3', day: 'DAY 1', word: 'postpone', meaning: '연기하다, 미루다', example: 'We had to postpone the outdoor event due to rain.', translation: '비 때문에 야외 행사를 연기해야 했다.' },
+        { id: 't1_4', day: 'DAY 1', word: 'confirm', meaning: '확인하다', example: 'Please call the front desk to confirm your reservation.', translation: '예약을 확인하려면 프런트에 전화해 주세요.' },
+        { id: 't1_5', day: 'DAY 1', word: 'agenda', meaning: '안건, 의제', example: 'Please review the meeting agenda before we begin.', translation: '시작하기 전에 회의 안건을 검토해 주세요.' },
+        { id: 't1_6', day: 'DAY 1', word: 'supervisor', meaning: '상사, 감독관', example: 'Ask your immediate supervisor before taking time off.', translation: '휴가를 내기 전에 직속 상사에게 문의하세요.' },
+        { id: 't1_7', day: 'DAY 1', word: 'attend', meaning: '참석하다', example: 'All new employees are required to attend the orientation.', translation: '모든 신입사원은 오리엔테이션에 참석해야 한다.' },
+        { id: 't1_8', day: 'DAY 1', word: 'applicant', meaning: '지원자', example: 'Each applicant will be interviewed by the manager.', translation: '각 지원자는 매니저와 면접을 볼 것이다.' },
+        { id: 't1_9', day: 'DAY 1', word: 'department', meaning: '부서', example: 'The marketing department is located on the fourth floor.', translation: '마케팅 부서는 4층에 위치해 있다.' },
+        { id: 't1_10', day: 'DAY 1', word: 'schedule', meaning: '일정을 잡다; 일정', example: 'Let us schedule a brief meeting for Tuesday morning.', translation: '화요일 오전에 짧은 회의를 잡읍시다.' },
+
+        { id: 't2_1', day: 'DAY 2', word: 'complimentary', meaning: '무료의', example: 'Hotel guests receive complimentary breakfast every morning.', translation: '호텔 투숙객은 매일 아침 무료 조식을 제공받는다.' },
+        { id: 't2_2', day: 'DAY 2', word: 'eligible', meaning: '자격이 있는', example: 'Full-time staff are eligible for the health benefit.', translation: '정규직 직원은 건강 복지 혜택을 받을 자격이 있다.' },
+        { id: 't2_3', day: 'DAY 2', word: 'accommodate', meaning: '수용하다, 편의를 도모하다', example: 'The conference hall can accommodate up to 200 guests.', translation: '회의장은 최대 200명의 손님을 수용할 수 있다.' },
+        { id: 't2_4', day: 'DAY 2', word: 'implement', meaning: '시행하다, 실행하다', example: 'Management will implement a new safety policy next month.', translation: '경영진은 다음 달 새로운 안전 정책을 시행할 것이다.' },
+        { id: 't2_5', day: 'DAY 2', word: 'budget', meaning: '예산', example: 'The project was completed strictly within our budget.', translation: '그 프로젝트는 우리 예산 내에서 엄격히 완료되었다.' },
+        { id: 't2_6', day: 'DAY 2', word: 'deadline', meaning: '마감 기한', example: 'We worked overtime to meet the project deadline.', translation: '우리는 프로젝트 마감 기한을 맞추기 위해 야근했다.' },
+        { id: 't2_7', day: 'DAY 2', word: 'notify', meaning: '알리다, 통지하다', example: 'We will notify you as soon as your order ships.', translation: '주문이 발송되는 대로 알려드리겠습니다.' },
+        { id: 't2_8', day: 'DAY 2', word: 'evaluate', meaning: '평가하다', example: 'Managers evaluate employee performance twice a year.', translation: '매니저들은 1년에 두 번 직원 성과를 평가한다.' },
+        { id: 't2_9', day: 'DAY 2', word: 'approve', meaning: '승인하다', example: 'The committee will approve the budget proposal today.', translation: '위원회는 오늘 예산 제안서를 승인할 것이다.' },
+        { id: 't2_10', day: 'DAY 2', word: 'register', meaning: '등록하다', example: 'Participants can register for the workshop online.', translation: '참가자들은 온라인으로 워크숍에 등록할 수 있다.' },
+
+        { id: 't3_1', day: 'DAY 3', word: 'purchase', meaning: '구매하다; 구매', example: 'Customers who purchase two items receive a free gift.', translation: '두 품목을 구매하는 고객은 무료 사은품을 받는다.' },
+        { id: 't3_2', day: 'DAY 3', word: 'refund', meaning: '환불; 환불하다', example: 'You may request a full refund within fourteen days.', translation: '14일 이내에 전액 환불을 요청할 수 있다.' },
+        { id: 't3_3', day: 'DAY 3', word: 'receipt', meaning: '영수증', example: 'Keep your original receipt in case you need an exchange.', translation: '교환이 필요할 경우에 대비해 원본 영수증을 보관하세요.' },
+        { id: 't3_4', day: 'DAY 3', word: 'invoice', meaning: '송장, 청구서', example: 'Payment is due within thirty days of the invoice date.', translation: '결제는 청구서 발행일로부터 30일 이내에 해야 한다.' },
+        { id: 't3_5', day: 'DAY 3', word: 'deliver', meaning: '배달하다, 전달하다', example: 'The courier will deliver the package before noon.', translation: '택배 기사는 정오 전에 소포를 배달할 것이다.' },
+        { id: 't3_6', day: 'DAY 3', word: 'warehouse', meaning: '창고', example: 'All extra supplies are stored in the main warehouse.', translation: '모든 여분 비품은 중앙 창고에 보관된다.' },
+        { id: 't3_7', day: 'DAY 3', word: 'inventory', meaning: '재고', example: 'The store checks its inventory at the end of every month.', translation: '그 매장은 매달 말에 재고를 확인한다.' },
+        { id: 't3_8', day: 'DAY 3', word: 'contract', meaning: '계약, 계약서', example: 'Both parties signed the two-year service contract.', translation: '양측은 2년 서비스 계약서에 서명했다.' },
+        { id: 't3_9', day: 'DAY 3', word: 'negotiate', meaning: '협상하다', example: 'Our director will negotiate a better price with the supplier.', translation: '우리 이사는 공급업체와 더 나은 가격을 협상할 것이다.' },
+        { id: 't3_10', day: 'DAY 3', word: 'efficient', meaning: '효율적인', example: 'The new software provides a more efficient way to track sales.', translation: '새 소프트웨어는 매출을 추적할 더 효율적인 방법을 제공한다.' }
+      ]
+    });
+
+    /* =========================================================================
+       3. STORAGE MANAGER (localStorage + IndexedDB + File System Access API)
+       ========================================================================= */
+    const Storage = {
+      db: null,
+      fileHandle: null,
+      savedHandle: null,
+      writeTimer: null,
+
+      async openDB() {
+        return new Promise((resolve) => {
+          try {
+            if (!('indexedDB' in window)) return resolve(null);
+            const req = indexedDB.open(CFG.IDB_NAME, 1);
+            req.onupgradeneeded = (e) => {
+              const db = e.target.result;
+              if (!db.objectStoreNames.contains(CFG.IDB_STORE)) db.createObjectStore(CFG.IDB_STORE);
+            };
+            req.onsuccess = (e) => { this.db = e.target.result; resolve(this.db); };
+            req.onerror = () => resolve(null);
+          } catch { resolve(null); }
+        });
+      },
+
+      async idbGet(key) {
+        if (!this.db) return null;
+        return new Promise((resolve) => {
+          try {
+            const req = this.db.transaction(CFG.IDB_STORE, 'readonly').objectStore(CFG.IDB_STORE).get(key);
+            req.onsuccess = () => resolve(req.result || null);
+            req.onerror = () => resolve(null);
+          } catch { resolve(null); }
+        });
+      },
+
+      async idbSet(key, val) {
+        if (!this.db) return;
+        return new Promise((resolve) => {
+          try {
+            const tx = this.db.transaction(CFG.IDB_STORE, 'readwrite');
+            tx.objectStore(CFG.IDB_STORE).put(val, key);
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => resolve();
+          } catch { resolve(); }
+        });
+      },
+
+      normalizeStore(raw) {
+        const data = (raw && Array.isArray(raw.books) && raw.books.length) ? raw : {
+          books: [createSampleBook()],
+          activityLog: {},
+          unsavedChanges: 0
+        };
+        data.books.forEach(b => {
+          b.dayOrder = (b.dayOrder || []).map(normDay);
+          b.words = (b.words || []).map(w => ({ ...w, day: normDay(w.day) }));
+          b.dayProgress = b.dayProgress || {};
+          b.wordStats = b.wordStats || {};
+          b.memos = b.memos || {};
+          b.history = b.history || [];
+          b.currentRound = b.currentRound || 1;
+          b.lastStudiedDay = b.lastStudiedDay ? normDay(b.lastStudiedDay) : null;
+        });
+        data.activityLog = data.activityLog || {};
+        data.unsavedChanges = Number(data.unsavedChanges || 0);
+        return data;
+      },
+
+      async load() {
+        await this.openDB();
+        let data = null;
+        try {
+          const raw = localStorage.getItem(CFG.STORE_KEY);
+          if (raw) data = JSON.parse(raw);
+        } catch {}
+        if (!data || !Array.isArray(data.books) || !data.books.length) {
+          const idb = await this.idbGet('store');
+          if (idb && Array.isArray(idb.books) && idb.books.length) data = idb;
+        }
+        if (CFG.FS_OK) this.savedHandle = await this.idbGet('fs_handle');
+        return this.normalizeStore(data);
+      },
+
+      save(countChange = true) {
+        if (countChange && !this.fileHandle) {
+          State.store.unsavedChanges = (State.store.unsavedChanges || 0) + 1;
+        }
+        try { localStorage.setItem(CFG.STORE_KEY, JSON.stringify(State.store)); } catch {}
+        this.idbSet('store', State.store);
+
+        if (this.fileHandle) {
+          if (this.writeTimer) clearTimeout(this.writeTimer);
+          this.writeTimer = setTimeout(() => this.writeLinkedFile(), 700);
+        }
+      },
+
+      async writeLinkedFile() {
+        if (!this.fileHandle) return;
+        try {
+          const w = await this.fileHandle.createWritable();
+          await w.write(JSON.stringify({ ...State.store, unsavedChanges: 0 }, null, 2));
+          await w.close();
+          State.store.unsavedChanges = 0;
+          try { localStorage.setItem(CFG.STORE_KEY, JSON.stringify(State.store)); } catch {}
+          render();
+        } catch {
+          this.fileHandle = null;
+          render();
+          showToast('파일 실시간 연동이 끊겼습니다. 다시 연결해 주세요.');
+        }
+      },
+
+      async createLinkedFile() {
+        try {
+          const h = await window.showSaveFilePicker({
+            suggestedName: 'voca_trainer_data.json',
+            types: [{ description: 'JSON', accept: { 'application/json': ['.json'] } }]
+          });
+          this.fileHandle = h;
+          this.savedHandle = h;
+          await this.idbSet('fs_handle', h);
+          await this.writeLinkedFile();
+          closeModal();
+          showToast(`실시간 연동 시작: ${h.name}`);
+        } catch {}
+      },
+
+      async openLinkedFile() {
+        try {
+          const [h] = await window.showOpenFilePicker({
+            types: [{ description: 'JSON', accept: { 'application/json': ['.json'] } }]
+          });
+          const f = await h.getFile();
+          const parsed = JSON.parse(await f.text());
+          const books = parsed.books || parsed.decks;
+          if (!Array.isArray(books) || !books.length) throw new Error('Invalid');
+          State.store = this.normalizeStore({ ...parsed, books, unsavedChanges: 0 });
+          this.fileHandle = h;
+          this.savedHandle = h;
+          await this.idbSet('fs_handle', h);
+          this.save(false);
+          closeModal();
+          State.view = 'library';
+          State.activeBookId = null;
+          render();
+          showToast(`파일 연결 및 복원 완료: ${h.name}`);
+        } catch (e) {
+          if (e?.name !== 'AbortError') showToast('올바른 보카 트레이너 JSON 파일이 아닙니다');
+        }
+      },
+
+      async reconnectSaved() {
+        if (!this.savedHandle) return;
+        try {
+          const perm = await this.savedHandle.requestPermission({ mode: 'readwrite' });
+          if (perm === 'granted') {
+            this.fileHandle = this.savedHandle;
+            await this.writeLinkedFile();
+            closeModal();
+            showToast(`이전 파일 다시 연결됨: ${this.fileHandle.name}`);
+          }
+        } catch {
+          showToast('파일을 다시 선택해 연결해 주세요');
+        }
+      },
+
+      exportJson() {
+        const clean = { ...State.store, unsavedChanges: 0 };
+        const blob = new Blob([JSON.stringify(clean, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `voca_trainer_backup_${new Date().toISOString().slice(0, 10).replace(/-/g, '')}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        State.store.unsavedChanges = 0;
+        this.save(false);
+        render();
+        showToast('백업 파일이 저장되었습니다 (API 키 제외)');
+      },
+
+      exportBookCsv(book) {
+        if (!book) return;
+        const rows = [['DAY', '영단어', '뜻', '예문', '해석', '내 메모']];
+        book.words.forEach(w => {
+          rows.push([w.day, w.word, w.meaning, w.example || '', w.translation || '', book.memos[w.id] || '']);
+        });
+        const csv = '\uFEFF' + rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${book.name}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('CSV 파일이 내보내기 되었습니다');
+      },
+
+      downloadSampleCsv() {
+        const rows = [
+          ['DAY', '영단어', '뜻', '예문', '해석'],
+          ['DAY 1', 'submit', '제출하다', 'All applicants must submit their resumes by Friday.', '모든 지원자는 금요일까지 이력서를 제출해야 한다.'],
+          ['DAY 1', 'confirm', '확인하다', 'Please call the front desk to confirm your reservation.', '예약을 확인하려면 프런트에 전화해 주세요.'],
+          ['DAY 2', 'eligible', '자격이 있는', 'Full-time staff are eligible for the health benefit.', '정규직 직원은 건강 복지 혜택을 받을 자격이 있다.']
+        ];
+        const csv = '\uFEFF' + rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'voca_sample.csv';
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('샘플 CSV 양식이 다운로드되었습니다');
+      },
+
+      importJsonFile(file) {
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          try {
+            const parsed = JSON.parse(ev.target.result);
+            const books = parsed.books || parsed.decks;
+            if (!Array.isArray(books) || !books.length) throw new Error();
+            State.store = this.normalizeStore({ ...parsed, books, unsavedChanges: 0 });
+            this.save(false);
+            closeModal();
+            State.view = 'library';
+            State.activeBookId = null;
+            render();
+            showToast('백업 데이터를 복원했습니다');
+          } catch {
+            showToast('올바른 보카 트레이너 JSON 파일이 아닙니다');
+          }
+        };
+        reader.readAsText(file);
+      },
+
+      resetAll() {
+        State.store = this.normalizeStore(null);
+        this.save(false);
+        State.view = 'library';
+        State.activeBookId = null;
+        closeModal();
+        render();
+        showToast('모든 학습 데이터가 초기 상태로 리셋되었습니다');
+      }
+    };
+
+    /* =========================================================================
+       4. GEMINI API SERVICE (BYOK)
+       ========================================================================= */
+    const Gemini = {
+      getKey() { try { return (localStorage.getItem(CFG.API_KEY) || '').trim(); } catch { return ''; } },
+      getModel() { try { return localStorage.getItem(CFG.API_MODEL) || 'gemini-2.5-flash'; } catch { return 'gemini-2.5-flash'; } },
+      isConnected() { return !!this.getKey(); },
+
+      async call(prompt, schema = null, keyOverride = null, modelOverride = null) {
+        const key = (keyOverride ?? this.getKey()).trim();
+        if (!key) throw { status: 0, detail: 'API 키가 없습니다.' };
+        const model = modelOverride || this.getModel();
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
+        const body = {
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: schema ? { responseMimeType: 'application/json', responseSchema: schema } : {}
+        };
+        let res;
+        try {
+          res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        } catch (err) {
+          throw { status: 0, detail: err?.message || '네트워크/CORS 차단' };
+        }
+        if (!res.ok) {
+          let detail = '';
+          try { detail = (await res.json())?.error?.message || ''; } catch {}
+          throw { status: res.status, detail };
+        }
+        const json = await res.json();
+        const txt = json?.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (!txt) throw { status: 200, detail: 'AI 응답이 비어 있습니다.' };
+        return schema ? JSON.parse(txt) : txt;
+      }
+    };
+
+    /* =========================================================================
+       5. CENTRAL STATE & TIMER CONTROLLER
+       ========================================================================= */
+    const State = {
+      store: { books: [], activityLog: {}, unsavedChanges: 0 },
+      view: 'library', // 'library' | 'book' | 'focus'
+      activeBookId: null,
+      activeTab: 'study', // 'study' | 'practice' | 'growth'
+      selectedDayByBook: {},
+      roundPopoverOpen: false,
+      mobileMenuOpen: false,
+      deckMenuId: null,
+
+      modal: null, // null | 'storage' | 'api' | 'csv' | 'renameBook' | 'confirmResetBook' | 'confirmDeleteBook' | 'confirmResetAll'
+      targetBookId: null,
+      renamePurpose: '토익',
+
+      mockScope: 'learned',
+      mockCount: 10,
+      matchScope: 'recent',
+
+      growthSub: 'wrong', // 'wrong' | 'memo' | 'all'
+      growthSearch: '',
+
+      csv: { buffer: null, rows: [], encoding: 'utf-8', filename: '', purpose: '토익' },
+      apiModal: { model: 'gemini-2.5-flash', showKey: false, statusText: '', statusType: '' },
+
+      focus: {
+        mode: null, day: 'DAY 1', step: 'scan',
+        scanItems: [], scanIdx: 0, scanRevealed: false, scanUnknownIds: [],
+        quizSets: [], setIdx: 0, qIdx: 0, qAnswered: false, quizMode: 'auto',
+        qFeedback: null, qAiTip: '', qAiLoading: false,
+        totalAnswered: 0, totalCorrect: 0, wrongItems: [], graduatedCount: 0, requeue: [],
+        startTime: 0,
+        s3Items: [], s3Idx: 0, s3Loading: false, s3Result: null, s3UserInput: '',
+        matchPool: [], matchRound: 0, matchMaxRounds: 3, matchLeft: [], matchRight: [],
+        matchSelLeft: null, matchSelRight: null, matchMatchedIds: [], matchShakeIds: [],
+        matchCombo: 0, matchMaxCombo: 0, matchMistakes: 0, matchStart: 0
+      }
+    };
+
+    const Timers = {
+      quiz: null,
+      match: null,
+      clearAll() {
+        if (this.quiz) { clearInterval(this.quiz); this.quiz = null; }
+        if (this.match) { clearInterval(this.match); this.match = null; }
+        try { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); } catch {}
+      }
+    };
+
+    const getBook = () => State.store.books.find(b => b.id === State.activeBookId) || State.store.books[0];
+
+    const getSelectedDay = (book) => {
+      if (!book || !book.dayOrder.length) return 'DAY 1';
+      const saved = State.selectedDayByBook[book.id];
+      if (saved && book.dayOrder.includes(saved)) return saved;
+      const rKey = `r${book.currentRound || 1}`;
+      const rec = book.dayOrder.find(d => book.dayProgress[d]?.[rKey]?.status !== 'done') || book.dayOrder[0];
+      State.selectedDayByBook[book.id] = rec;
+      return rec;
+    };
+
+    const getDayStatus = (book, day) => {
+      const rKey = `r${book.currentRound || 1}`;
+      const rec = book.dayProgress[day]?.[rKey];
+      if (!rec) return { code: 'unstarted', label: '미학습', badge: 'badge-muted' };
+      if (rec.status === 'done') {
+        const words = book.words.filter(w => w.day === day);
+        const hasWeak = words.some(w => book.wordStats[w.id]?.status === 'weak');
+        if ((rec.bestAcc || 0) >= 90 && !hasWeak) return { code: 'mastered', label: '완전 정복', badge: 'badge-amber' };
+        return { code: 'done', label: '1차 완료', badge: 'badge-mint' };
+      }
+      return { code: 'inprogress', label: '진행 중', badge: 'badge-brand' };
+    };
+
+    const logActivity = (n = 1) => {
+      const today = new Date().toISOString().slice(0, 10);
+      State.store.activityLog[today] = (State.store.activityLog[today] || 0) + n;
+    };
+
+    /* =========================================================================
+       6. RFC-4180 CSV PARSER
+       ========================================================================= */
+    const parseCSVText = (text) => {
+      if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
+      const rows = []; let row = []; let field = ''; let inQ = false;
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i], nx = text[i + 1];
+        if (inQ) {
+          if (ch === '"' && nx === '"') { field += '"'; i++; }
+          else if (ch === '"') inQ = false;
+          else field += ch;
+        } else {
+          if (ch === '"') inQ = true;
+          else if (ch === ',') { row.push(field.trim()); field = ''; }
+          else if (ch === '\r' && nx === '\n') { row.push(field.trim()); if (row.some(c => c)) rows.push(row); row = []; field = ''; i++; }
+          else if (ch === '\n' || ch === '\r') { row.push(field.trim()); if (row.some(c => c)) rows.push(row); row = []; field = ''; }
+          else field += ch;
+        }
+      }
+      if (field || row.length) { row.push(field.trim()); if (row.some(c => c)) rows.push(row); }
+      return rows;
+    };
+
+    const handleCsvFile = (file) => {
+      if (!file) return;
+      State.csv.filename = file.name;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        State.csv.buffer = ev.target.result;
+        try {
+          new TextDecoder('utf-8', { fatal: true }).decode(State.csv.buffer);
+          decodeCsv('utf-8');
+        } catch {
+          decodeCsv('euc-kr');
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    };
+
+    const decodeCsv = (enc) => {
+      if (!State.csv.buffer) return;
+      State.csv.encoding = enc;
+      State.csv.rows = parseCSVText(new TextDecoder(enc).decode(State.csv.buffer));
+      if (State.csv.rows.length < 2) { showToast('유효한 CSV 데이터가 아닙니다'); return; }
+      renderModal();
+    };
+
+    /* =========================================================================
+       7. STUDY & GAME ENGINE
+       ========================================================================= */
+    const buildQuizSets = (book, words, round, includeZeroSet) => {
+      const sets = [];
+      if (includeZeroSet) {
+        const prevWeak = book.words.filter(w => book.wordStats[w.id]?.status === 'weak' && !words.some(x => x.id === w.id));
+        if (prevWeak.length) {
+          sets.push({
+            title: '0세트 (누적 오답)',
+            items: shuffle(prevWeak).slice(0, 8).map(w => ({ wordObj: w, type: round >= 2 ? 'blank' : 'meaning' }))
+          });
+        }
+      }
+      for (let i = 0; i < words.length; i += 10) {
+        const chunk = words.slice(i, i + 10).map((w, idx) => {
+          let type = 'meaning';
+          if (round === 1) type = idx % 3 === 0 ? 'meaning' : idx % 3 === 1 ? 'blank' : 'lc';
+          else if (round === 2) type = idx % 3 === 0 ? 'blank' : idx % 3 === 1 ? 'lc' : 'meaning';
+          else type = idx % 2 === 0 ? 'typing' : 'lc';
+          return { wordObj: w, type };
+        });
+        sets.push({ title: `세트 ${sets.length + 1}`, items: chunk });
+      }
+      return sets;
+    };
+
+    const launchDayStep = (dayStr, step) => {
+      Timers.clearAll();
+      const book = getBook();
+      const day = normDay(dayStr);
+      const words = book.words.filter(w => w.day === day);
+      if (!words.length) return showToast('이 DAY에 단어가 없습니다');
+
+      State.selectedDayByBook[book.id] = day;
+      book.lastStudiedDay = day;
+      const rKey = `r${book.currentRound || 1}`;
+      if (!book.dayProgress[day]) book.dayProgress[day] = {};
+      if (!book.dayProgress[day][rKey]) book.dayProgress[day][rKey] = { status: 'inprogress', bestAcc: 0 };
+      Storage.save(false);
+
+      Object.assign(State.focus, {
+        mode: 'day', day, step,
+        scanItems: [...words], scanIdx: 0, scanRevealed: false, scanUnknownIds: [],
+        quizSets: buildQuizSets(book, shuffle(words), book.currentRound || 1, true),
+        setIdx: 0, qIdx: 0, qAnswered: false, quizMode: 'auto',
+        qFeedback: null, qAiTip: '', qAiLoading: false,
+        totalAnswered: 0, totalCorrect: 0, wrongItems: [], graduatedCount: 0, requeue: [],
+        startTime: Date.now(),
+        s3Items: [], s3Idx: 0, s3Loading: false, s3Result: null, s3UserInput: ''
+      });
+
+      State.view = 'focus';
+      State.roundPopoverOpen = false;
+      render();
+
+      if (step === 'scan') {
+        const w = State.focus.scanItems[0];
+        if (w) speak(w.word, (book.currentRound || 1) >= 3 ? 1.2 : 1.0);
+      } else if (step === 'quiz') {
+        prepareQuizQuestion();
+      } else if (step === 'sentence') {
+        loadStep3Sentences(false);
+      }
+    };
+
+    const launchWrongQuiz = () => {
+      Timers.clearAll();
+      const book = getBook();
+      const weak = book.words.filter(w => book.wordStats[w.id]?.status === 'weak');
+      if (!weak.length) return showToast('현재 누적 오답이 없습니다');
+
+      Object.assign(State.focus, {
+        mode: 'wrong', day: '오답 집중 복습', step: 'quiz',
+        quizSets: buildQuizSets(book, shuffle(weak), book.currentRound || 1, false),
+        setIdx: 0, qIdx: 0, qAnswered: false, quizMode: 'auto',
+        qFeedback: null, qAiTip: '', qAiLoading: false,
+        totalAnswered: 0, totalCorrect: 0, wrongItems: [], graduatedCount: 0, requeue: [],
+        startTime: Date.now()
+      });
+      State.view = 'focus';
+      render();
+      prepareQuizQuestion();
+    };
+
+    const launchMockExam = () => {
+      Timers.clearAll();
+      const book = getBook();
+      let pool = book.words;
+      if (State.mockScope === 'wrong') {
+        pool = book.words.filter(w => book.wordStats[w.id]?.status === 'weak');
+      } else if (State.mockScope === 'learned') {
+        const learned = book.dayOrder.filter(d => Object.keys(book.dayProgress[d] || {}).length > 0);
+        if (learned.length) pool = book.words.filter(w => learned.includes(w.day));
+      }
+      if (!pool.length) return showToast('출제할 단어가 없습니다');
+
+      const weak = pool.filter(w => book.wordStats[w.id]?.status === 'weak');
+      const rest = shuffle(pool.filter(w => book.wordStats[w.id]?.status !== 'weak'));
+      const selected = [...shuffle(weak), ...rest].slice(0, Math.min(State.mockCount, pool.length));
+
+      Object.assign(State.focus, {
+        mode: 'mock', day: '전 범위 통합 모의고사', step: 'quiz',
+        quizSets: [{ title: '모의고사', items: selected.map((w, i) => ({ wordObj: w, type: i % 3 === 0 ? 'blank' : i % 3 === 1 ? 'meaning' : 'lc' })) }],
+        setIdx: 0, qIdx: 0, qAnswered: false, quizMode: 'auto',
+        qFeedback: null, qAiTip: '', qAiLoading: false,
+        totalAnswered: 0, totalCorrect: 0, wrongItems: [], graduatedCount: 0, requeue: [],
+        startTime: Date.now()
+      });
+      State.view = 'focus';
+      render();
+      prepareQuizQuestion();
+    };
+
+    const launchWordMatch = (scopeOverride = null) => {
+      Timers.clearAll();
+      const book = getBook();
+      const scope = scopeOverride || State.matchScope;
+      let pool = book.words;
+      if (scope === 'wrong') {
+        const weak = book.words.filter(w => book.wordStats[w.id]?.status === 'weak');
+        if (weak.length >= 5) pool = weak;
+        else {
+          const rest = shuffle(book.words.filter(w => !weak.some(x => x.id === w.id)));
+          pool = [...weak, ...rest].slice(0, Math.min(15, book.words.length));
+        }
+      } else if (scope === 'recent') {
+        const learnedDays = book.dayOrder.filter(d => Object.keys(book.dayProgress[d] || {}).length > 0);
+        const targetDay = book.lastStudiedDay || learnedDays[learnedDays.length - 1] || book.dayOrder[0];
+        pool = book.words.filter(w => w.day === targetDay);
+      }
+      if (pool.length < 5) pool = book.words;
+      if (pool.length < 5) return showToast('짝맞추기는 최소 5단어 이상 필요합니다');
+
+      Object.assign(State.focus, {
+        mode: 'match', day: '단어 짝맞추기', step: 'match',
+        matchPool: shuffle(pool), matchRound: 0, matchMaxRounds: 3,
+        matchCombo: 0, matchMaxCombo: 0, matchMistakes: 0, matchStart: Date.now()
+      });
+      State.view = 'focus';
+      loadMatchRound();
+      Timers.match = setInterval(() => {
+        const el = document.getElementById('match-elapsed');
+        if (el) el.textContent = `${Math.floor((Date.now() - State.focus.matchStart) / 1000)}s`;
+      }, 500);
+    };
+
+    const loadMatchRound = () => {
+      const f = State.focus;
+      const start = (f.matchRound * 5) % f.matchPool.length;
+      const pairs = [];
+      for (let i = 0; i < 5; i++) pairs.push(f.matchPool[(start + i) % f.matchPool.length]);
+      f.matchLeft = shuffle(pairs);
+      f.matchRight = shuffle(pairs);
+      f.matchSelLeft = null;
+      f.matchSelRight = null;
+      f.matchMatchedIds = [];
+      f.matchShakeIds = [];
+      render();
+    };
+
+    const prepareQuizQuestion = () => {
+      Timers.clearAll();
+      const f = State.focus;
+      const curSet = f.quizSets[f.setIdx];
+      if (!curSet || !curSet.items[f.qIdx]) return finishQuizStep();
+
+      f.qAnswered = false;
+      f.qFeedback = null;
+      f.qAiTip = '';
+      f.qAiLoading = false;
+
+      const book = getBook();
+      const item = curSet.items[f.qIdx];
+      const w = item.wordObj;
+      const type = (f.mode !== 'mock' && f.quizMode !== 'auto') ? f.quizMode : item.type;
+
+      if (type === 'blank') {
+        const others = shuffle(book.words.filter(x => x.id !== w.id)).slice(0, 3);
+        item.choices = shuffle([{ label: w.word, ok: true }, ...others.map(o => ({ label: o.word, ok: false }))]);
+      } else if (type === 'meaning' || type === 'lc') {
+        const others = shuffle(book.words.filter(x => x.id !== w.id && x.meaning !== w.meaning)).slice(0, 3);
+        item.choices = shuffle([{ label: w.meaning, ok: true }, ...others.map(o => ({ label: o.meaning, ok: false }))]);
+      } else {
+        item.choices = [];
+      }
+      item.activeType = type;
+
+      render();
+
+      const rate = (book.currentRound || 1) >= 3 ? 1.2 : 1.0;
+      if (type === 'lc' || type === 'meaning') speak(w.word, rate);
+      if (type === 'typing') setTimeout(() => document.getElementById('quiz-typing-input')?.focus(), 40);
+
+      const totalSec = f.mode === 'mock' ? 15 : (book.currentRound === 2 ? 20 : book.currentRound >= 3 ? 15 : 0);
+      if (totalSec > 0) {
+        const totalMs = totalSec * 1000;
+        const startTs = Date.now();
+        const circ = 113.097;
+        const tick = () => {
+          const remain = Math.max(0, totalMs - (Date.now() - startTs));
+          const ratio = remain / totalMs;
+          const sec = Math.ceil(remain / 1000);
+          const ring = document.getElementById('radial-timer-ring');
+          const txt = document.getElementById('radial-timer-text');
+          const wrap = document.getElementById('radial-timer-wrap');
+          const bar = document.getElementById('quiz-timer-bar-fill');
+
+          const urgent = ratio <= 0.25 || sec <= 4;
+          const color = urgent ? '#DC2626' : ratio <= 0.5 ? '#D97706' : '#4F46E5';
+
+          if (ring) { ring.style.strokeDashoffset = (circ * (1 - ratio)).toFixed(2); ring.style.stroke = color; }
+          if (txt) { txt.textContent = `${sec}s`; txt.style.color = urgent ? '#DC2626' : 'var(--text-1)'; }
+          if (wrap) wrap.classList.toggle('timer-urgent', urgent);
+          if (bar) { bar.style.width = `${(ratio * 100).toFixed(1)}%`; bar.style.backgroundColor = color; bar.classList.toggle('timer-urgent', urgent); }
+
+          if (remain <= 0) {
+            Timers.clearAll();
+            if (!State.focus.qAnswered) resolveQuizAnswer(false, -1, true);
+          }
+        };
+        tick();
+        Timers.quiz = setInterval(tick, 100);
+      }
+    };
+
+    const resolveQuizAnswer = (ok, chosenIdx = -1, isTimeout = false) => {
+      Timers.clearAll();
+      const f = State.focus;
+      if (f.qAnswered) return;
+      f.qAnswered = true;
+      f.totalAnswered++;
+      logActivity(1);
+
+      const book = getBook();
+      const item = f.quizSets[f.setIdx].items[f.qIdx];
+      item.chosenIdx = chosenIdx;
+      const w = item.wordObj;
+      const cur = book.wordStats[w.id] || { status: 'unseen', wrongCount: 0, streak: 0 };
+      let graduated = false;
+
+      if (ok) {
+        f.totalCorrect++;
+        const ns = (cur.streak || 0) + 1;
+        if (cur.status === 'weak' && ns >= 2) {
+          graduated = true; f.graduatedCount++;
+          book.wordStats[w.id] = { ...cur, status: 'mastered', streak: ns };
+        } else if (ns >= 2) {
+          book.wordStats[w.id] = { ...cur, status: 'mastered', streak: ns };
+        } else {
+          book.wordStats[w.id] = { ...cur, status: cur.status === 'weak' ? 'weak' : 'learning', streak: ns };
+        }
+      } else {
+        f.wrongItems.push(w);
+        book.wordStats[w.id] = { status: 'weak', wrongCount: (cur.wrongCount || 0) + 1, streak: 0 };
+        if (f.mode === 'day' && (book.currentRound || 1) === 1 && !f.requeue.includes(w.id)) {
+          f.requeue.push(w.id);
+          f.quizSets[f.setIdx].items.push({ wordObj: w, type: 'meaning' });
+        }
+      }
+
+      f.qFeedback = { ok, isTimeout, graduated, wordObj: w };
+      Storage.save(true);
+      render();
+    };
+
+    const finishQuizStep = () => {
+      Timers.clearAll();
+      if (State.focus.mode === 'day') {
+        State.focus.step = 'sentence';
+        loadStep3Sentences(false);
+      } else {
+        finishSession();
+      }
+    };
+
+    const loadStep3Sentences = async (useAi = false) => {
+      const book = getBook();
+      const f = State.focus;
+      f.s3Loading = true;
+      f.s3Result = null;
+      f.s3UserInput = '';
+      render();
+
+      const todayW = book.words.filter(w => w.day === f.day);
+      let items = [];
+
+      if (useAi && Gemini.isConnected()) {
+        try {
+          const prompt = `[${book.purpose || '토익'}] 실전 영어 문장 5개를 만들어 줘. 목표 단어: ${todayW.slice(0, 6).map(w => `${w.word}(${w.meaning})`).join(', ')}`;
+          const res = await Gemini.call(prompt, {
+            type: 'OBJECT',
+            properties: {
+              items: {
+                type: 'ARRAY',
+                items: {
+                  type: 'OBJECT',
+                  properties: {
+                    sentence: { type: 'STRING' },
+                    chunked: { type: 'STRING' },
+                    tip: { type: 'STRING' },
+                    targetWord: { type: 'STRING' }
+                  },
+                  required: ['sentence', 'chunked', 'tip', 'targetWord']
+                }
+              }
+            },
+            required: ['items']
+          });
+          if (res?.items?.length) items = res.items.slice(0, 5);
+        } catch {
+          showToast('AI 예문 생성에 실패해 기본 예문으로 전환합니다');
+        }
+      }
+
+      if (!items.length) {
+        const pool = shuffle(todayW);
+        for (const w of pool.slice(0, 5)) {
+          items.push({
+            sentence: w.example || `The team will ${w.word} the task soon.`,
+            chunked: w.translation || `${w.word}: ${w.meaning}`,
+            tip: `${w.word} = ${w.meaning}`,
+            targetWord: w.word,
+            wordId: w.id
+          });
+        }
+      }
+
+      f.s3Items = items;
+      f.s3Idx = 0;
+      f.s3Loading = false;
+      render();
+    };
+
+    const finishSession = () => {
+      Timers.clearAll();
+      const book = getBook();
+      const f = State.focus;
+      f.step = 'complete';
+
+      if (f.mode === 'day') {
+        const acc = f.totalAnswered ? Math.round((f.totalCorrect / f.totalAnswered) * 100) : 100;
+        const rKey = `r${book.currentRound || 1}`;
+        if (!book.dayProgress[f.day]) book.dayProgress[f.day] = {};
+        const prev = book.dayProgress[f.day][rKey]?.bestAcc || 0;
+        book.dayProgress[f.day][rKey] = { status: 'done', bestAcc: Math.max(prev, acc) };
+        book.history.push({ date: new Date().toISOString().slice(0, 10), type: 'study', score: acc });
+        Storage.save(true);
+      } else if (f.mode === 'mock') {
+        const acc = f.totalAnswered ? Math.round((f.totalCorrect / f.totalAnswered) * 100) : 0;
+        book.history.push({ date: new Date().toISOString().slice(0, 10), type: 'mock', score: acc });
+        Storage.save(true);
+      }
+      render();
+    };
+
+    /* =========================================================================
+       8. RENDER VIEWS
+       ========================================================================= */
+    const renderStoragePill = () => {
+      if (CFG.FS_OK && Storage.fileHandle) {
+        return `<button data-action="open-modal" data-modal="storage" class="pill-btn mint"><span class="status-dot dot-mint"></span><span>파일 연동 중</span>${Icons.folder(15)}</button>`;
+      }
+      const n = State.store.unsavedChanges || 0;
+      if (n > 0) {
+        return `<button data-action="open-modal" data-modal="storage" class="pill-btn amber"><span class="status-dot dot-amber"></span><span>백업 필요 (${n}건)</span>${Icons.cloud(15)}</button>`;
+      }
+      return `<button data-action="open-modal" data-modal="storage" class="pill-btn mint"><span class="status-dot dot-mint"></span><span>자동 저장됨</span>${Icons.cloud(15)}</button>`;
+    };
+
+    const renderMobileMenu = (mode, book = null) => {
+      const n = State.store.unsavedChanges || 0;
+      const hasDirty = !(CFG.FS_OK && Storage.fileHandle) && n > 0;
+      const aiOn = Gemini.isConnected();
+      const aiModel = Gemini.getModel();
+
+      const storageLabel = (CFG.FS_OK && Storage.fileHandle)
+        ? '파일 연동 중'
+        : (n > 0 ? `백업 필요 (${n}건)` : '자동 저장됨');
+      const storageDot = (CFG.FS_OK && Storage.fileHandle)
+        ? 'dot-mint'
+        : (n > 0 ? 'dot-amber' : 'dot-mint');
+
+      let menuBody = '';
+      if (mode === 'library') {
+        menuBody = `
+          <button type="button" data-action="open-modal" data-modal="storage" class="mmenu-item">
+            <div class="flex items-center gap-2">
+              <span class="status-dot ${storageDot}"></span>
+              <div>
+                <div class="t-sm fw-700 c-1">${esc(storageLabel)}</div>
+                <div class="t-xs c-3">저장 상태 확인 및 백업</div>
+              </div>
+            </div>
+            <span class="c-3">${Icons.chevRight(15)}</span>
+          </button>
+          <button type="button" data-action="open-modal" data-modal="api" class="mmenu-item">
+            <div class="flex items-center gap-2">
+              <span class="status-dot ${aiOn ? 'dot-mint' : 'dot-gray'}"></span>
+              <div>
+                <div class="t-sm fw-700 c-1">AI 연동</div>
+                <div class="t-xs c-3">${aiOn ? `연동됨 · ${esc(aiModel)}` : '미연동 (선택 사항)'}</div>
+              </div>
+            </div>
+            <span class="c-3">${Icons.chevRight(15)}</span>
+          </button>
+          <button type="button" data-action="open-modal" data-modal="storage" class="mmenu-item">
+            <div class="flex items-center gap-2">
+              <span style="color:var(--brand); display:inline-flex;">${Icons.cloud(16)}</span>
+              <div>
+                <div class="t-sm fw-700 c-1">데이터 · 백업</div>
+                <div class="t-xs c-3">JSON 백업 · 복원 · 파일 연동</div>
+              </div>
+            </div>
+            <span class="c-3">${Icons.chevRight(15)}</span>
+          </button>
+        `;
+      } else if (book) {
+        const r = book.currentRound || 1;
+        const roundDesc = r === 1
+          ? '뜻 + 발음 + 문장 빈칸 + 문장 해석까지 꼼꼼하게 체화합니다.'
+          : r === 2
+            ? '20초 타이머와 헷갈리는 선지·빈칸 비중 강화로 실전 속도를 높입니다.'
+            : '15초 타이머·직접 입력 능동 회상과 1.2배속 LC 듣기로 완성합니다.';
+        menuBody = `
+          <div class="mmenu-round-box">
+            <div class="flex items-center justify-between gap-2">
+              <span class="t-xs fw-700 c-2">회독 모드</span>
+              <span class="badge badge-brand">${r >= 3 ? '3회독+' : r + '회독'}</span>
+            </div>
+            <div class="mmenu-round-pills">
+              <button type="button" data-action="set-round" data-round="1" class="mmenu-round-pill ${r === 1 ? 'active' : ''}">1회독</button>
+              <button type="button" data-action="set-round" data-round="2" class="mmenu-round-pill ${r === 2 ? 'active' : ''}">2회독</button>
+              <button type="button" data-action="set-round" data-round="3" class="mmenu-round-pill ${r >= 3 ? 'active' : ''}">3회독+</button>
+            </div>
+            <p class="t-xs c-3" style="margin:0; line-height:1.45;">${roundDesc}</p>
+          </div>
+          <button type="button" data-action="open-modal" data-modal="storage" class="mmenu-item">
+            <div class="flex items-center gap-2">
+              <span class="status-dot ${storageDot}"></span>
+              <div>
+                <div class="t-sm fw-700 c-1">${esc(storageLabel)}</div>
+                <div class="t-xs c-3">JSON 백업 · 복원 · 파일 연동</div>
+              </div>
+            </div>
+            <span class="c-3">${Icons.chevRight(15)}</span>
+          </button>
+          <button type="button" data-action="open-modal" data-modal="api" class="mmenu-item">
+            <div class="flex items-center gap-2">
+              <span class="status-dot ${aiOn ? 'dot-mint' : 'dot-gray'}"></span>
+              <div>
+                <div class="t-sm fw-700 c-1">AI 연동</div>
+                <div class="t-xs c-3">${aiOn ? `연동됨 · ${esc(aiModel)}` : '미연동 (선택 사항)'}</div>
+              </div>
+            </div>
+            <span class="c-3">${Icons.chevRight(15)}</span>
+          </button>
+        `;
+      }
+
+      return `
+        <div class="header-actions-mobile">
+          <button type="button" data-action="toggle-mobile-menu" class="mobile-menu-trigger ${State.mobileMenuOpen ? 'active' : ''}" aria-label="메뉴 열기" aria-expanded="${State.mobileMenuOpen ? 'true' : 'false'}">
+            ${Icons.more(18)}
+            ${hasDirty ? `<span class="mobile-menu-dot" aria-hidden="true"></span>` : ''}
+          </button>
+          ${State.mobileMenuOpen ? `<div class="mobile-menu-popover" id="mobile-menu-popover">${menuBody}</div>` : ''}
+        </div>
+      `;
+    };
+
+    const renderVaultView = () => {
+      const aiOn = Gemini.isConnected();
+      const reconnect = (CFG.FS_OK && !Storage.fileHandle && Storage.savedHandle) ? `
+        <div class="card mb-5" style="background:var(--brand-soft); border-color:var(--brand-border);">
+          <div class="flex items-center justify-between gap-3 flex-wrap">
+            <div class="flex items-center gap-3">
+              ${Icons.folder(22)}
+              <div>
+                <p class="t-base fw-700" style="color:var(--brand-hover); margin:0;">이전 저장 파일이 있습니다</p>
+                <p class="t-sm c-2" style="margin:2px 0 0;">${esc(Storage.savedHandle.name)}</p>
+              </div>
+            </div>
+            <button data-action="fs-reconnect" class="btn btn-primary btn-sm">이전 파일 다시 연결</button>
+          </div>
+        </div>
+      ` : '';
+
+      const cards = State.store.books.map(b => {
+        const r = b.currentRound || 1;
+        const rKey = `r${r}`;
+        const done = b.dayOrder.filter(d => b.dayProgress[d]?.[rKey]?.status === 'done').length;
+        const pct = b.dayOrder.length ? Math.round((done / b.dayOrder.length) * 100) : 0;
+        const menuOpen = State.deckMenuId === b.id;
+
+        return `
+          <div class="deck-card" data-action="open-book" data-book-id="${esc(b.id)}">
+            <div class="deck-card-top">
+              <div class="deck-icon-box">${Icons.purpose(b.purpose, 24)}</div>
+              <div style="flex:1; min-width:0;">
+                <div class="deck-card-title truncate">${esc(b.name)}</div>
+                <div class="deck-card-meta">
+                  <span class="badge badge-brand">${esc(b.purpose || '기타')}</span>
+                  <span class="t-xs fw-600 c-3">${r >= 3 ? '3회독+' : r + '회독'}</span>
+                </div>
+              </div>
+              <button data-action="toggle-deck-menu" data-book-id="${esc(b.id)}" class="pill-btn deck-card-more" aria-label="단어장 메뉴">${Icons.more(15)}</button>
+            </div>
+            ${menuOpen ? `
+              <div class="deck-menu-popover">
+                <button data-action="open-rename-book" data-book-id="${esc(b.id)}" class="deck-menu-item">이름 · 태그 변경</button>
+                <button data-action="export-book-csv" data-book-id="${esc(b.id)}" class="deck-menu-item">CSV 내보내기</button>
+                <button data-action="open-reset-book" data-book-id="${esc(b.id)}" class="deck-menu-item">진도 초기화</button>
+                <button data-action="open-delete-book" data-book-id="${esc(b.id)}" class="deck-menu-item danger">단어장 삭제</button>
+              </div>
+            ` : ''}
+            <div class="deck-card-bottom">
+              <div class="deck-card-progress-row tnum">
+                <span>${done} / ${b.dayOrder.length} DAY · ${b.words.length}단어</span>
+                <span class="fw-700" style="color:var(--brand);">${pct}%</span>
+              </div>
+              <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      return `
+        <header class="top-header">
+          <div class="header-inner">
+            <button data-action="go-library" class="brand-btn">${Icons.logo(36)}<span>보카 트레이너</span></button>
+            <div class="header-actions-desktop">
+              ${renderStoragePill()}
+              <button data-action="open-modal" data-modal="api" class="pill-btn">
+                <span class="status-dot ${aiOn ? 'dot-mint' : 'dot-gray'}"></span><span>AI 연동</span>
+              </button>
+              <button data-action="open-modal" data-modal="storage" class="pill-btn">${Icons.cloud(15)}<span>데이터 · 백업</span></button>
+            </div>
+            ${renderMobileMenu('library')}
+          </div>
+        </header>
+        <main class="container">
+          ${reconnect}
+          <div class="home-head">
+            <div>
+              <h1 class="home-title">내 단어장 보관함</h1>
+              <p class="home-sub">CSV 파일별로 단어장을 관리하고, 모든 학습 기록은 내 기기에만 안전하게 저장됩니다.</p>
+            </div>
+            <button data-action="open-modal" data-modal="csv" class="btn btn-primary">${Icons.plus(16)}<span>새 단어장 추가</span></button>
+          </div>
+          <div class="deck-grid">${cards}</div>
+        </main>
+      `;
+    };
+
+    const renderBookHeader = (book) => {
+      const r = book.currentRound || 1;
+      const aiOn = Gemini.isConnected();
+      return `
+        <header class="top-header">
+          <div class="header-inner">
+            <div class="header-left-group">
+              <button data-action="go-library" class="pill-btn">${Icons.chevLeft(14)}<span>보관함</span></button>
+              <span class="deck-crumb" title="${esc(book.name)}">${esc(book.name)}</span>
+              <span class="badge badge-brand header-cat-badge">${esc(book.purpose || '기타')}</span>
+            </div>
+            <nav class="desktop-tabs">
+              <button data-action="switch-tab" data-tab="study" class="dtab-btn ${State.activeTab === 'study' ? 'active' : ''}">${Icons.book(16)}<span>학습</span></button>
+              <button data-action="switch-tab" data-tab="practice" class="dtab-btn ${State.activeTab === 'practice' ? 'active' : ''}">${Icons.target(16)}<span>실전 훈련</span></button>
+              <button data-action="switch-tab" data-tab="growth" class="dtab-btn ${State.activeTab === 'growth' ? 'active' : ''}">${Icons.chart(16)}<span>리포트</span></button>
+            </nav>
+            <div class="header-actions-desktop">
+              <div class="popover-anchor">
+                <button data-action="toggle-round-popover" class="pill-btn active">
+                  ${Icons.repeat(14)}<span>${r >= 3 ? '3회독+' : r + '회독'}</span>${Icons.chevDown(13)}
+                </button>
+                ${State.roundPopoverOpen ? `
+                  <div class="round-popover" id="round-popover">
+                    <div class="t-xs fw-700 c-3" style="padding:2px 6px 4px;">회독 모드 선택</div>
+                    <button type="button" data-action="set-round" data-round="1" class="round-opt ${r === 1 ? 'active' : ''}">
+                      <div class="round-opt-head">
+                        <span class="round-opt-title">1회독 · 정밀 이해</span>
+                        <span class="badge badge-brand">시간 무제한</span>
+                      </div>
+                      <p class="round-opt-desc">뜻 + 발음 + 문장 빈칸 + 문장 해석까지 꼼꼼하게 체화합니다.</p>
+                    </button>
+                    <button type="button" data-action="set-round" data-round="2" class="round-opt ${r === 2 ? 'active' : ''}">
+                      <div class="round-opt-head">
+                        <span class="round-opt-title">2회독 · 실전 속도</span>
+                        <span class="badge badge-amber">20초 타이머</span>
+                      </div>
+                      <p class="round-opt-desc">헷갈리는 선지와 실전 빈칸 비중 강화, 오답을 최우선 출제합니다.</p>
+                    </button>
+                    <button type="button" data-action="set-round" data-round="3" class="round-opt ${r >= 3 ? 'active' : ''}">
+                      <div class="round-opt-head">
+                        <span class="round-opt-title">3회독+ · 출력 완성</span>
+                        <span class="badge badge-rose">15초 · 1.2x</span>
+                      </div>
+                      <p class="round-opt-desc">직접 입력 능동 회상과 1.2배속 LC 듣기로 고득점을 완성합니다.</p>
+                    </button>
+                  </div>
+                ` : ''}
+              </div>
+              ${renderStoragePill()}
+              <button data-action="open-modal" data-modal="api" class="pill-btn">
+                <span class="status-dot ${aiOn ? 'dot-mint' : 'dot-gray'}"></span><span>AI 연동</span>
+              </button>
+            </div>
+            ${renderMobileMenu('book', book)}
+          </div>
+        </header>
+      `;
+    };
+
+    const renderStudyTab = (book) => {
+      const r = book.currentRound || 1;
+      const rKey = `r${r}`;
+      const roundLabel = r === 1 ? '1회독 정밀 이해' : r === 2 ? '2회독 실전 속도' : '3회독+ 출력 완성';
+      const doneDays = book.dayOrder.filter(d => book.dayProgress[d]?.[rKey]?.status === 'done').length;
+      const pct = book.dayOrder.length ? Math.round((doneDays / book.dayOrder.length) * 100) : 0;
+      const recDay = book.dayOrder.find(d => book.dayProgress[d]?.[rKey]?.status !== 'done') || book.dayOrder[0] || 'DAY 1';
+      const recWordsCount = book.words.filter(w => w.day === recDay).length;
+
+      const selDay = getSelectedDay(book);
+      const selWords = book.words.filter(w => w.day === selDay);
+      const selWrong = selWords.filter(w => book.wordStats[w.id]?.status === 'weak').length;
+      const selStatus = getDayStatus(book, selDay);
+      const allWeak = book.words.filter(w => book.wordStats[w.id]?.status === 'weak').length;
+
+      const dayTiles = book.dayOrder.map(day => {
+        const st = getDayStatus(book, day);
+        const isSel = day === selDay;
+        return `
+          <button type="button" data-action="select-day" data-day="${esc(day)}" class="day-tile ${st.code} ${isSel ? 'selected' : ''}">
+            <span class="t-base fw-700 c-1">${esc(day)}</span>
+            <span class="badge ${st.badge}" style="font-size:11.5px; padding:2px 8px;">${st.label}</span>
+          </button>
+        `;
+      }).join('');
+
+      return `
+        <div class="study-layout">
+          <div class="flex-col gap-6">
+            <div class="card flex-col gap-4">
+              <div class="flex items-center justify-between gap-2">
+                <span class="t-sm fw-600 c-3">오늘의 추천 학습</span>
+                <span class="badge badge-brand">${roundLabel}</span>
+              </div>
+              <div>
+                <h2 class="t-lg c-1" style="font-size:24px; margin:0;">${esc(recDay)}</h2>
+                <p class="t-sm c-2" style="margin:4px 0 0;">${recWordsCount}단어 · 1. 단어 스캔 → 2. 실전 퀴즈 → 3. 문장 훈련</p>
+              </div>
+              <div>
+                <div class="flex items-center justify-between t-sm mb-2 tnum">
+                  <span class="fw-600 c-1">${r}회독 전체 진도 ${doneDays}/${book.dayOrder.length} DAY</span>
+                  <span class="fw-700" style="color:var(--brand);">${pct}%</span>
+                </div>
+                <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
+              </div>
+              <div class="flex items-center gap-3 flex-wrap">
+                <button type="button" data-action="launch-step" data-step="scan" data-day="${esc(recDay)}" class="btn btn-primary btn-lg flex-1">
+                  ${esc(recDay)} 학습 시작
+                </button>
+                <button type="button" data-action="launch-wrong-quiz" class="btn btn-lg ${allWeak > 0 ? 'btn-rose-soft' : 'btn-outline'}" ${allWeak === 0 ? 'disabled' : ''}>
+                  누적 오답 ${allWeak}개 복습
+                </button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="flex items-center justify-between flex-wrap gap-2 mb-4">
+                <h2 class="t-md c-1" style="margin:0;">DAY 선택</h2>
+                <div class="flex items-center gap-3 t-xs c-3">
+                  <span>미학습</span>
+                  <span style="color:var(--brand); font-weight:700;">진행 중</span>
+                  <span style="color:var(--success); font-weight:700;">1차 완료</span>
+                  <span style="color:var(--amber); font-weight:700;">완전 정복</span>
+                </div>
+              </div>
+              <div class="day-grid">${dayTiles}</div>
+            </div>
+          </div>
+
+          <aside class="flex-col gap-6">
+            <div class="card flex-col gap-3">
+              <div>
+                <span class="t-xs fw-600 c-3">선택한 DAY 바로가기</span>
+                <div class="flex items-center gap-2 mt-1 flex-wrap">
+                  <h3 class="t-lg c-1" style="font-size:20px; margin:0;">${esc(selDay)}</h3>
+                  <span class="badge badge-brand">${r >= 3 ? '3회독+' : r + '회독'}</span>
+                  <span class="badge ${selStatus.badge}">${selStatus.label}</span>
+                </div>
+                <p class="t-sm c-2 tnum" style="margin:4px 0 0;">${selWords.length}단어 · 오답 ${selWrong}개</p>
+              </div>
+
+              <div class="flex-col gap-2 mt-1">
+                <button type="button" data-action="launch-step" data-step="scan" data-day="${esc(selDay)}" class="quick-action-btn">
+                  <span class="quick-action-icon">${Icons.book(17)}</span>
+                  <div class="flex-1" style="min-width:0;">
+                    <div class="t-base fw-600 c-1">1. 단어 스캔</div>
+                    <div class="t-xs c-3">표제어·발음·1줄 메모 빠르게 익히기</div>
+                  </div>
+                  <span class="c-3">${Icons.chevRight(15)}</span>
+                </button>
+                <button type="button" data-action="launch-step" data-step="quiz" data-day="${esc(selDay)}" class="quick-action-btn">
+                  <span class="quick-action-icon">${Icons.target(17)}</span>
+                  <div class="flex-1" style="min-width:0;">
+                    <div class="t-base fw-600 c-1">2. 실전 퀴즈</div>
+                    <div class="t-xs c-3">현재 회독 기준 ${selWords.length}단어 실전 테스트</div>
+                  </div>
+                  <span class="c-3">${Icons.chevRight(15)}</span>
+                </button>
+                <button type="button" data-action="launch-step" data-step="sentence" data-day="${esc(selDay)}" class="quick-action-btn">
+                  <span class="quick-action-icon">${Icons.sentence(17)}</span>
+                  <div class="flex-1" style="min-width:0;">
+                    <div class="t-base fw-600 c-1">3. 문장 훈련</div>
+                    <div class="t-xs c-3">${esc(selDay)} 단어로 실전 문장 해석</div>
+                  </div>
+                  <span class="c-3">${Icons.chevRight(15)}</span>
+                </button>
+              </div>
+
+              <button type="button" data-action="launch-step" data-step="scan" data-day="${esc(selDay)}" class="btn btn-primary w-full mt-2">
+                ${esc(selDay)} 학습 시작하기
+              </button>
+            </div>
+
+            <div class="card flex-col gap-3">
+              <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2">${Icons.puzzle(20)}<h3 class="t-md c-1" style="margin:0;">단어 짝맞추기</h3></div>
+                <span class="badge badge-amber">미니게임</span>
+              </div>
+              <p class="t-sm c-2" style="margin:0;">영단어와 뜻을 빠르게 연결하며 기억을 점검하세요. 실수한 단어는 오답노트에 자동 기록됩니다.</p>
+              <button type="button" data-action="launch-match" data-scope="recent" class="btn btn-brand-soft w-full">바로 짝맞추기 시작</button>
+            </div>
+          </aside>
+        </div>
+      `;
+    };
+
+    const renderPracticeTab = (book) => {
+      const aiOn = Gemini.isConnected();
+      const learnedDays = book.dayOrder.filter(d => Object.keys(book.dayProgress[d] || {}).length > 0);
+      const hasStudied = !!(book.lastStudiedDay || learnedDays.length);
+      const recentDay = book.lastStudiedDay || learnedDays[learnedDays.length - 1] || book.dayOrder[0] || 'DAY 1';
+      const recentCount = book.words.filter(w => w.day === recentDay).length;
+      const weakCount = book.words.filter(w => book.wordStats[w.id]?.status === 'weak').length;
+
+      let matchTargetHtml = '';
+      if (State.matchScope === 'recent') {
+        matchTargetHtml = `
+          <div class="match-target-box">
+            ${Icons.book(15)}
+            <span>출제 대상: <strong>${esc(recentDay)}</strong> (${recentCount}단어 · ${hasStudied ? '최근 학습' : '첫 DAY 기준'})</span>
+          </div>
+        `;
+      } else if (State.matchScope === 'wrong') {
+        matchTargetHtml = `
+          <div class="match-target-box">
+            ${Icons.target(15)}
+            <span>출제 대상: <strong>누적 오답 ${weakCount}단어</strong>${weakCount < 5 ? ' (5단어 미만 시 다른 단어 자동 보충)' : ''}</span>
+          </div>
+        `;
+      } else {
+        matchTargetHtml = `
+          <div class="match-target-box">
+            ${Icons.puzzle(15)}
+            <span>출제 대상: 전체 <strong>${book.words.length}단어</strong> 무작위 출제</span>
+          </div>
+        `;
+      }
+
+      return `
+        <div class="practice-grid">
+          <div class="card practice-card">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2">${Icons.target(22)}<h2 class="t-md c-1" style="margin:0;">전 범위 통합 모의고사</h2></div>
+              <span class="badge ${aiOn ? 'badge-brand' : 'badge-muted'}">${aiOn ? 'AI 연동됨' : '오프라인 실전'}</span>
+            </div>
+            <p class="t-sm c-2" style="margin:0;">학습한 단어와 오답을 최우선으로 묶어 15초 타이머 실전 모의고사를 진행합니다.</p>
+            <div>
+              <div class="t-sm fw-700 c-2 mb-2">출제 범위</div>
+              <div class="choice-group">
+                <button data-action="set-opt" data-key="mockScope" data-val="learned" class="choice-pill ${State.mockScope === 'learned' ? 'active' : ''}">학습한 DAY 전체</button>
+                <button data-action="set-opt" data-key="mockScope" data-val="all" class="choice-pill ${State.mockScope === 'all' ? 'active' : ''}">전체 단어장</button>
+                <button data-action="set-opt" data-key="mockScope" data-val="wrong" class="choice-pill ${State.mockScope === 'wrong' ? 'active' : ''}">오답 집중</button>
+              </div>
+            </div>
+            <div>
+              <div class="t-sm fw-700 c-2 mb-2">문항 수</div>
+              <div class="choice-group">
+                ${[10, 20, 30].map(n => `<button data-action="set-opt" data-key="mockCount" data-val="${n}" class="choice-pill ${State.mockCount === n ? 'active' : ''}">${n}문항</button>`).join('')}
+              </div>
+            </div>
+            <div class="practice-cta">
+              <button data-action="launch-mock" class="btn btn-primary btn-lg w-full">모의고사 시작하기</button>
+            </div>
+          </div>
+
+          <div class="card practice-card">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2">${Icons.puzzle(22)}<h2 class="t-md c-1" style="margin:0;">단어 짝맞추기</h2></div>
+              <span class="badge badge-amber">3라운드 · 15쌍</span>
+            </div>
+            <p class="t-sm c-2" style="margin:0;">왼쪽 영단어 5개와 오른쪽 뜻 5개를 빠르게 짝지으세요. 연속 정답 시 콤보가 쌓이고 실수는 오답에 자동 반영됩니다.</p>
+            <div>
+              <div class="t-sm fw-700 c-2 mb-2">출제 범위</div>
+              <div class="choice-group">
+                <button data-action="set-opt" data-key="matchScope" data-val="recent" class="choice-pill ${State.matchScope === 'recent' ? 'active' : ''}">최근 학습 DAY</button>
+                <button data-action="set-opt" data-key="matchScope" data-val="wrong" class="choice-pill ${State.matchScope === 'wrong' ? 'active' : ''}">오답 집중</button>
+                <button data-action="set-opt" data-key="matchScope" data-val="random" class="choice-pill ${State.matchScope === 'random' ? 'active' : ''}">전체 랜덤</button>
+              </div>
+              ${matchTargetHtml}
+            </div>
+            <div class="practice-cta">
+              <button data-action="launch-match" class="btn btn-amber-soft btn-lg w-full">짝맞추기 시작하기</button>
+            </div>
+          </div>
+        </div>
+      `;
+    };
+
+    const renderGrowthTab = (book) => {
+      const today = new Date();
+      let cells = '';
+      for (let i = 29; i >= 0; i--) {
+        const dt = new Date(today); dt.setDate(today.getDate() - i);
+        const key = dt.toISOString().slice(0, 10);
+        const cnt = State.store.activityLog[key] || 0;
+        const lv = cnt >= 25 ? 'heat-4' : cnt >= 12 ? 'heat-3' : cnt >= 5 ? 'heat-2' : cnt > 0 ? 'heat-1' : '';
+        cells += `<div class="heat-cell ${lv}" title="${key}: ${cnt}회"></div>`;
+      }
+      let streak = 0;
+      for (let i = 0; i < 60; i++) {
+        const dt = new Date(today); dt.setDate(today.getDate() - i);
+        const key = dt.toISOString().slice(0, 10);
+        if ((State.store.activityLog[key] || 0) > 0) streak++;
+        else if (i > 0) break;
+      }
+      const totalDays = Object.values(State.store.activityLog).filter(v => v > 0).length;
+
+      const total = book.words.length || 1;
+      let cU = 0, cW = 0, cL = 0, cM = 0;
+      book.words.forEach(w => {
+        const s = book.wordStats[w.id]?.status || 'unseen';
+        if (s === 'mastered') cM++; else if (s === 'learning') cL++; else if (s === 'weak') cW++; else cU++;
+      });
+      const pM = Math.round((cM / total) * 100);
+      const pL = Math.round((cL / total) * 100);
+      const pW = Math.round((cW / total) * 100);
+      const pU = Math.max(0, 100 - pM - pL - pW);
+
+      const hist = (book.history || []).slice(-10);
+      let trendSvg = `<p class="t-sm c-3 text-center" style="margin:0;">학습이나 모의고사를 완료하면 추이 그래프가 표시됩니다.</p>`;
+      if (hist.length) {
+        const w = 520, h = 160, px = 28, py = 24;
+        const stepX = hist.length > 1 ? (w - px * 2) / (hist.length - 1) : 0;
+        const pts = hist.map((it, i) => ({
+          x: hist.length > 1 ? px + i * stepX : w / 2,
+          y: py + ((100 - Math.max(0, Math.min(100, it.score))) / 100) * (h - py * 2),
+          score: it.score, type: it.type
+        }));
+        const poly = pts.map(p => `${p.x},${p.y}`).join(' ');
+        const area = pts.length > 1 ? `${pts[0].x},${h - py} ${poly} ${pts[pts.length - 1].x},${h - py}` : '';
+        trendSvg = `
+          <svg viewBox="0 0 ${w} ${h}" style="width:100%; height:160px; display:block;">
+            <defs><linearGradient id="tg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#4F46E5" stop-opacity="0.18"/><stop offset="100%" stop-color="#4F46E5" stop-opacity="0"/></linearGradient></defs>
+            <line x1="${px}" y1="${py}" x2="${w - px}" y2="${py}" stroke="#E2E8F0" stroke-dasharray="4" />
+            <line x1="${px}" y1="${h / 2}" x2="${w - px}" y2="${h / 2}" stroke="#E2E8F0" stroke-dasharray="4" />
+            <line x1="${px}" y1="${h - py}" x2="${w - px}" y2="${h - py}" stroke="#E2E8F0" />
+            ${area ? `<polygon points="${area}" fill="url(#tg)" />` : ''}
+            ${pts.length > 1 ? `<polyline fill="none" stroke="#4F46E5" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" points="${poly}" />` : ''}
+            ${pts.map(p => `<circle cx="${p.x}" cy="${p.y}" r="4.5" fill="${p.type === 'mock' ? '#D97706' : '#4F46E5'}" stroke="#FFFFFF" stroke-width="2" /><text x="${p.x}" y="${p.y - 10}" text-anchor="middle" font-size="11" font-weight="700" fill="#475569">${p.score}%</text>`).join('')}
+          </svg>
+        `;
+      }
+
+      const weakDays = book.dayOrder.map(day => ({
+        day, errs: book.words.filter(w => w.day === day).reduce((s, w) => s + (book.wordStats[w.id]?.wrongCount || 0), 0)
+      })).filter(x => x.errs > 0).sort((a, b) => b.errs - a.errs).slice(0, 3);
+
+      const q = (State.growthSearch || '').trim().toLowerCase();
+      const filterWord = (w) => !q || w.word.toLowerCase().includes(q) || w.meaning.toLowerCase().includes(q) || (book.memos[w.id] || '').toLowerCase().includes(q);
+      const wrongAll = book.words.filter(w => book.wordStats[w.id]?.status === 'weak');
+      const memoAll = book.words.filter(w => book.memos[w.id]);
+
+      let listWords = [];
+      if (State.growthSub === 'wrong') listWords = wrongAll.filter(filterWord);
+      else if (State.growthSub === 'memo') listWords = memoAll.filter(filterWord);
+      else listWords = book.words.filter(filterWord);
+
+      const listHtml = listWords.length ? `<div class="two-col">${listWords.map(w => {
+        const wc = book.wordStats[w.id]?.wrongCount || 0;
+        return `
+          <div class="card-soft flex-col gap-2">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2" style="min-width:0;">
+                <button data-action="speak-text" data-text="${esc(w.word)}" class="pill-btn" style="height:28px; padding:0 8px;">${Icons.speaker(14)}</button>
+                <strong class="t-base fw-700">${esc(w.word)}</strong>
+                <span class="t-sm c-2 truncate">${esc(w.meaning)}</span>
+              </div>
+              ${wc > 0 ? `<span class="badge badge-rose">오답 ${wc}회</span>` : `<span class="t-xs c-3">${esc(w.day)}</span>`}
+            </div>
+            <input type="text" class="input" data-action="edit-memo" data-word-id="${esc(w.id)}" style="padding:8px 12px; font-size:13.5px; background:var(--surface);" placeholder="1줄 메모 추가..." value="${esc(book.memos[w.id] || '')}" />
+          </div>
+        `;
+      }).join('')}</div>` : `<p class="t-sm c-3 text-center" style="padding:24px 0; margin:0;">해당 조건의 단어가 없습니다.</p>`;
+
+      return `
+        <div class="report-grid">
+          <div class="card report-card report-ai" style="background:linear-gradient(135deg,#EEF2FF 0%,#FFFFFF 100%); border-color:var(--brand-border);">
+            <div class="flex items-start justify-between gap-3">
+              <div class="flex-col gap-2">
+                <span class="badge badge-brand" style="align-self:flex-start;">맞춤 학습 코칭</span>
+                <h2 class="t-md c-1" style="margin:0;">AI 연동 정밀 학습 진단</h2>
+                <p class="t-sm c-2" style="margin:0;">현재까지의 학습 데이터를 복사하여 구독 중인 AI(Gemini, ChatGPT, Claude 등)에 붙여넣어 맞춤 코칭을 받으세요.</p>
+              </div>
+              <div style="flex-shrink:0;">${Icons.aiIllus(56)}</div>
+            </div>
+            <div style="margin-top:auto; padding-top:8px;">
+              <button data-action="copy-ai-diagnosis" class="btn btn-primary btn-lg w-full">${Icons.copy(16)}<span>내 학습 데이터 복사하기</span></button>
+            </div>
+          </div>
+
+          <div class="card report-card report-grass justify-between">
+            <div class="flex items-center justify-between">
+              <div>
+                <h3 class="t-md c-1" style="margin:0;">30일 학습 잔디</h3>
+                <p class="t-sm c-3" style="margin:2px 0 0;">총 ${totalDays}일 학습</p>
+              </div>
+              <span class="badge badge-amber">${Icons.flame(14)}<span>${streak}일 연속</span></span>
+            </div>
+            <div class="heatmap-grid">${cells}</div>
+          </div>
+
+          <div class="card report-card report-mastery">
+            <h3 class="t-md c-1" style="margin:0;">4단계 어휘 숙련도</h3>
+            <div class="pipeline-bar">
+              <div style="width:${pM}%; background:var(--success);"></div>
+              <div style="width:${pL}%; background:var(--brand);"></div>
+              <div style="width:${pW}%; background:var(--danger);"></div>
+              <div style="width:${pU}%; background:var(--surface-muted);"></div>
+            </div>
+            <div class="flex flex-wrap justify-between gap-2 t-xs tnum">
+              <span><strong style="color:var(--success);">완전 정복</strong> ${cM} (${pM}%)</span>
+              <span><strong style="color:var(--brand);">학습 중</strong> ${cL} (${pL}%)</span>
+              <span><strong style="color:var(--danger);">오답</strong> ${cW} (${pW}%)</span>
+              <span class="c-3"><strong>미학습</strong> ${cU}</span>
+            </div>
+            <div class="mt-2">
+              <div class="t-sm fw-700 c-2 mb-2">취약 DAY TOP 3</div>
+              <div class="flex-col gap-2">
+                ${weakDays.length ? weakDays.map(x => `
+                  <div class="card-soft flex items-center justify-between" style="padding:10px 14px;">
+                    <div><strong class="t-sm fw-700">${esc(x.day)}</strong> <span class="t-xs c-3" style="margin-left:6px;">누적 오답 ${x.errs}회</span></div>
+                    <button data-action="launch-step" data-step="quiz" data-day="${esc(x.day)}" class="btn btn-outline btn-xs">바로 복습</button>
+                  </div>
+                `).join('') : `<p class="t-sm c-3" style="margin:0;">아직 오답이 누적된 DAY가 없습니다.</p>`}
+              </div>
+            </div>
+          </div>
+
+          <div class="card report-card report-chart">
+            <div class="flex items-center justify-between">
+              <h3 class="t-md c-1" style="margin:0;">정답률 · 모의고사 추이</h3>
+              <span class="t-xs c-3">인디고: 학습 · 앰버: 모의고사</span>
+            </div>
+            <div class="report-chart-body">${trendSvg}</div>
+          </div>
+
+          <div class="card report-card report-notes">
+            <div class="flex items-center justify-between flex-wrap gap-3">
+              <h3 class="t-md c-1" style="margin:0;">오답 노트 & 내 단어 메모</h3>
+              ${wrongAll.length ? `<button data-action="launch-wrong-quiz" class="btn btn-brand-soft btn-sm">오답 집중 퀴즈 (${wrongAll.length})</button>` : ''}
+            </div>
+            <div class="flex items-center justify-between flex-wrap gap-3">
+              <div class="segmented" style="max-width:360px;">
+                <button data-action="set-growth-sub" data-sub="wrong" class="seg-btn ${State.growthSub === 'wrong' ? 'active' : ''}">오답 단어 (${wrongAll.length})</button>
+                <button data-action="set-growth-sub" data-sub="memo" class="seg-btn ${State.growthSub === 'memo' ? 'active' : ''}">메모한 단어 (${memoAll.length})</button>
+                <button data-action="set-growth-sub" data-sub="all" class="seg-btn ${State.growthSub === 'all' ? 'active' : ''}">전체 단어 (${book.words.length})</button>
+              </div>
+              <input type="text" class="input" data-action="growth-search" style="max-width:260px; padding:8px 12px; font-size:13.5px;" placeholder="단어 · 뜻 · 메모 검색..." value="${esc(State.growthSearch)}" />
+            </div>
+            ${listHtml}
+          </div>
+        </div>
+      `;
+    };
+
+    const renderFocusView = () => {
+      const book = getBook();
+      const f = State.focus;
+      const r = book.currentRound || 1;
+      const hasQuizTimer = f.step === 'quiz' && (f.mode === 'mock' || r >= 2);
+
+      let title = f.day, pct = 10;
+      if (f.step === 'scan') {
+        title = `${f.day} · 1. 단어 스캔`;
+        pct = f.scanItems.length ? Math.round(((f.scanIdx + 1) / f.scanItems.length) * 100) : 100;
+      } else if (f.step === 'quiz') {
+        const curSet = f.quizSets[f.setIdx];
+        title = f.mode === 'mock' ? '전 범위 통합 모의고사' : `${f.day} · 2. 실전 퀴즈 (${curSet?.title || ''})`;
+        pct = curSet?.items.length ? Math.round(((f.qIdx + 1) / curSet.items.length) * 100) : 100;
+      } else if (f.step === 'sentence') {
+        title = `${f.day} · 3. 문장 훈련`;
+        pct = f.s3Items.length ? Math.round(((f.s3Idx + 1) / f.s3Items.length) * 100) : 50;
+      } else if (f.step === 'match') {
+        title = '단어 짝맞추기';
+        pct = Math.round(((f.matchRound + 1) / f.matchMaxRounds) * 100);
+      } else if (f.step === 'complete') {
+        title = `${f.day} 완료`;
+        pct = 100;
+      }
+
+      let body = '';
+      if (f.step === 'scan') {
+        const w = f.scanItems[f.scanIdx];
+        body = w ? `
+          <div class="flex-col gap-4">
+            <div class="card text-center" data-action="toggle-scan-reveal" style="padding:36px 24px; min-height:300px; display:flex; flex-direction:column; align-items:center; justify-content:center; cursor:pointer;">
+              <span class="t-xs fw-700 c-3 mb-2 tnum">${f.scanIdx + 1} / ${f.scanItems.length}</span>
+              <h2 class="t-hero c-1" style="margin:0 0 14px;">${esc(w.word)}</h2>
+              <div class="flex gap-2 mb-5">
+                <button data-action="speak-text" data-text="${esc(w.word)}" data-rate="1.0" class="pill-btn active">${Icons.speaker(15)}<span>발음 듣기</span></button>
+                <button data-action="speak-text" data-text="${esc(w.word)}" data-rate="1.2" class="pill-btn">${Icons.speaker(15)}<span>1.2x 듣기</span></button>
+              </div>
+              ${f.scanRevealed ? `
+                <div>
+                  <p class="t-lg" style="color:var(--brand); font-size:20px; margin:0;">${esc(w.meaning)}</p>
+                  ${w.example ? `<p style="font-size:15.5px; font-weight:600; color:var(--text-1); max-width:520px; margin:12px auto 0;">${esc(w.example)}</p>` : ''}
+                  ${w.translation ? `<p style="font-size:14.5px; color:var(--text-2); max-width:520px; margin:4px auto 0;">${esc(w.translation)}</p>` : ''}
+                </div>
+              ` : `<p class="t-sm c-3" style="margin:0;">카드를 탭하거나 Space를 눌러 뜻을 확인하세요</p>`}
+            </div>
+            <div class="card-soft flex items-center gap-3" style="padding:10px 14px;">
+              ${Icons.pencil(18)}
+              <input type="text" class="input" data-action="edit-memo" data-word-id="${esc(w.id)}" style="border:none; background:transparent; padding:4px; box-shadow:none;" placeholder="단어 1줄 메모 저장..." value="${esc(book.memos[w.id] || '')}" />
+            </div>
+            <div class="flex gap-3">
+              <button data-action="scan-mark" data-known="false" class="btn btn-rose-soft btn-lg flex-1">헷갈려요 (2)</button>
+              <button data-action="scan-mark" data-known="true" class="btn btn-mint btn-lg flex-1">알아요 (1)</button>
+            </div>
+            <button data-action="launch-step" data-step="quiz" data-day="${esc(f.day)}" class="btn btn-outline btn-sm w-full">바로 2단계 실전 퀴즈로 넘어가기</button>
+          </div>
+        ` : '';
+      } else if (f.step === 'quiz') {
+        const curSet = f.quizSets[f.setIdx];
+        const item = curSet?.items[f.qIdx];
+        if (item) {
+          const w = item.wordObj;
+          const type = item.activeType || item.type;
+          const rate = r >= 3 ? 1.2 : 1.0;
+          const labels = { meaning: '뜻 고르기', blank: '문장 빈칸', lc: rate > 1 ? 'LC 듣기 (1.2x)' : 'LC 듣기', typing: '직접 입력' };
+
+          let promptHtml = '';
+          if (type === 'blank') {
+            const blank = makeBlank(w.example, w.word) || `Please ______ the task carefully.`;
+            promptHtml = `<div class="card-soft"><p style="font-size:17px; font-weight:700; color:var(--text-1); margin:0;">${esc(blank)}</p></div>`;
+          } else if (type === 'lc') {
+            promptHtml = `<div class="text-center"><p class="t-base c-2 mb-3">원어민 발음을 듣고 알맞은 뜻을 고르세요</p><button data-action="speak-text" data-text="${esc(w.word)}" data-rate="${rate}" class="btn btn-brand-soft btn-sm">${Icons.speaker(16)}<span>발음 다시 듣기</span></button></div>`;
+          } else if (type === 'typing') {
+            promptHtml = `<div class="text-center"><p class="t-sm c-3 mb-2">뜻에 맞는 영단어를 입력하세요</p><h2 class="t-lg c-1" style="margin:0;">${esc(w.meaning)}</h2><p class="t-sm fw-700 mt-2" style="color:var(--brand);">힌트: ${esc(w.word[0])}___ (${w.word.length}글자)</p></div>`;
+          } else {
+            promptHtml = `<div class="text-center"><h2 class="t-hero c-1" style="margin:0 0 12px;">${esc(w.word)}</h2><button data-action="speak-text" data-text="${esc(w.word)}" data-rate="${rate}" class="pill-btn">${Icons.speaker(15)}<span>발음 듣기</span></button></div>`;
+          }
+
+          const optionsHtml = type === 'typing' ? `
+            <div class="flex-col gap-3">
+              <input id="quiz-typing-input" type="text" class="input" autocomplete="off" placeholder="영단어를 직접 입력하세요" ${f.qAnswered ? 'disabled' : ''} />
+              <button data-action="quiz-typing-submit" class="btn btn-primary btn-lg w-full" ${f.qAnswered ? 'disabled' : ''}>정답 확인</button>
+            </div>
+          ` : `
+            <div class="flex-col gap-3">
+              ${(item.choices || []).map((c, idx) => {
+                let cls = '';
+                if (f.qAnswered) {
+                  if (c.ok) cls = 'correct';
+                  else if (item.chosenIdx === idx) cls = 'wrong';
+                }
+                return `<button data-action="quiz-choice" data-idx="${idx}" class="opt-btn ${cls}" ${f.qAnswered ? 'disabled' : ''}><span class="opt-num">${idx + 1}</span><span>${esc(c.label)}</span></button>`;
+              }).join('')}
+            </div>
+          `;
+
+          body = `
+            <div class="flex-col gap-4">
+              ${f.mode !== 'mock' ? `
+                <div class="choice-group">
+                  ${[['auto', '회독 맞춤'], ['blank', '문장 빈칸'], ['lc', 'LC 듣기'], ['typing', '직접 입력']].map(([k, lbl]) => `
+                    <button data-action="set-quiz-mode" data-mode="${k}" class="choice-pill ${f.quizMode === k ? 'active' : ''}">${lbl}</button>
+                  `).join('')}
+                </div>
+              ` : ''}
+              <div class="card">
+                ${hasQuizTimer ? `<div class="timer-bar-track"><div id="quiz-timer-bar-fill" class="timer-bar-fill" style="width:100%"></div></div>` : ''}
+                <div class="flex items-center justify-between mb-5">
+                  <span class="badge badge-muted">${labels[type] || '퀴즈'}</span>
+                  <span class="t-xs fw-700 c-3 tnum">${f.qIdx + 1} / ${curSet.items.length}</span>
+                </div>
+                <div class="mb-5">${promptHtml}</div>
+                ${optionsHtml}
+              </div>
+            </div>
+          `;
+        }
+      } else if (f.step === 'sentence') {
+        if (f.s3Loading) {
+          body = `<div class="card text-center" style="padding:48px 24px;"><div class="spin" style="margin:0 auto 14px;"></div><p class="t-base fw-700 c-1" style="margin:0;">실전 문장을 준비하고 있습니다...</p></div>`;
+        } else {
+          const cur = f.s3Items[f.s3Idx];
+          body = cur ? `
+            <div class="card flex-col gap-4">
+              <div class="flex items-center justify-between flex-wrap gap-2">
+                <span class="badge badge-brand">실전 문장 ${f.s3Idx + 1} / ${f.s3Items.length}</span>
+                <div class="flex gap-2">
+                  ${Gemini.isConnected() ? `<button data-action="s3-ai-gen" class="pill-btn active">${Icons.sparkle(14)}<span>AI 새 예문 생성</span></button>` : ''}
+                  <button data-action="copy-s3-prompt" class="pill-btn">${Icons.copy(14)}<span>프롬프트 복사</span></button>
+                </div>
+              </div>
+              <div class="card-soft">
+                <p style="font-size:17px; font-weight:700; color:var(--text-1); margin:0;">${esc(cur.sentence)}</p>
+                <button data-action="speak-text" data-text="${esc(cur.sentence)}" data-rate="${r >= 3 ? 1.2 : 1.0}" class="pill-btn mt-3" style="background:var(--surface);">${Icons.speaker(15)}<span>문장 듣기</span></button>
+              </div>
+              ${!f.s3Result ? `
+                <div class="flex-col gap-3">
+                  <textarea id="s3-input" rows="3" class="textarea" placeholder="한국어 해석을 적어보세요 (API 미연동 시 바로 자가 확인 가능)">${esc(f.s3UserInput)}</textarea>
+                  <button data-action="s3-submit" class="btn btn-primary btn-lg w-full">해석 확인하기</button>
+                  <button data-action="s3-complete-now" class="btn btn-outline btn-sm w-full">학습 완료 처리</button>
+                </div>
+              ` : `
+                <div class="flex-col gap-3">
+                  <div class="card-soft" style="background:var(--brand-soft); border-color:var(--brand-border);">
+                    <div class="flex items-center justify-between mb-2">
+                      <span class="t-xs fw-700" style="color:var(--brand);">직독직해 · 해설</span>
+                      <span class="badge badge-brand">${esc(f.s3Result.scoreText)}</span>
+                    </div>
+                    <p class="t-base fw-700 c-1" style="margin:0;">${esc(f.s3Result.chunked)}</p>
+                    <p class="t-sm c-2 mt-2" style="margin:0;">${esc(f.s3Result.feedback)}</p>
+                  </div>
+                  ${f.s3Result.usedApi ? `
+                    <button data-action="s3-next" data-self="ok" class="btn btn-primary btn-lg w-full">다음 문장</button>
+                  ` : `
+                    <div class="flex gap-2">
+                      <button data-action="s3-next" data-self="perfect" class="btn btn-mint btn-sm flex-1">완벽 이해</button>
+                      <button data-action="s3-next" data-self="vague" class="btn btn-amber-soft btn-sm flex-1">애매함</button>
+                      <button data-action="s3-next" data-self="unknown" class="btn btn-rose-soft btn-sm flex-1">모름</button>
+                    </div>
+                  `}
+                </div>
+              `}
+            </div>
+          ` : '';
+        }
+      } else if (f.step === 'match') {
+        body = `
+          <div class="flex-col gap-4">
+            <div class="flex items-center justify-between">
+              <span class="badge badge-brand">라운드 ${f.matchRound + 1} / ${f.matchMaxRounds}</span>
+              ${f.matchCombo >= 2 ? `<span class="badge badge-amber">${Icons.flame(13)}<span>${f.matchCombo} 콤보</span></span>` : ''}
+            </div>
+            <div class="match-grid">
+              <div class="match-col">
+                ${f.matchLeft.map(w => {
+                  const cls = f.matchMatchedIds.includes(w.id) ? 'matched' : f.matchShakeIds.includes('L_' + w.id) ? 'shake' : f.matchSelLeft === w.id ? 'selected' : '';
+                  return `<button data-action="match-tap" data-side="left" data-word-id="${esc(w.id)}" class="match-tile ${cls}">${esc(w.word)}</button>`;
+                }).join('')}
+              </div>
+              <div class="match-col">
+                ${f.matchRight.map(w => {
+                  const cls = f.matchMatchedIds.includes(w.id) ? 'matched' : f.matchShakeIds.includes('R_' + w.id) ? 'shake' : f.matchSelRight === w.id ? 'selected' : '';
+                  return `<button data-action="match-tap" data-side="right" data-word-id="${esc(w.id)}" class="match-tile ${cls}">${esc(w.meaning.split(/[,;]/)[0])}</button>`;
+                }).join('')}
+              </div>
+            </div>
+          </div>
+        `;
+      } else if (f.step === 'complete') {
+        const isMatch = f.mode === 'match';
+        const sec = Math.floor((Date.now() - (isMatch ? f.matchStart : f.startTime)) / 1000);
+        const acc = f.totalAnswered ? Math.round((f.totalCorrect / f.totalAnswered) * 100) : 100;
+        body = `
+          <div class="card text-center flex-col items-center gap-4" style="padding:36px 24px;">
+            ${Icons.trophy(54)}
+            <div>
+              <span class="badge badge-mint">${isMatch ? '짝맞추기 완료' : f.mode === 'mock' ? '모의고사 리포트' : `${r}회독 완료`}</span>
+              <h2 class="t-lg c-1" style="margin:8px 0 0;">${isMatch ? '15쌍 매칭 완료' : `${esc(f.day)} 완료`}</h2>
+              <p class="t-sm c-2" style="margin:4px 0 0;">소요 시간 ${sec}초</p>
+            </div>
+            <div class="card-soft w-full flex justify-between" style="max-width:460px;">
+              <div class="flex-1 text-center"><div class="t-xs c-3">${isMatch ? '최대 콤보' : '정답률'}</div><div class="t-lg tnum mt-1" style="color:var(--brand);">${isMatch ? f.matchMaxCombo : acc + '%'}</div></div>
+              <div class="flex-1 text-center" style="border-left:1px solid var(--border); border-right:1px solid var(--border);"><div class="t-xs c-3">${isMatch ? '실수' : '오답'}</div><div class="t-lg tnum mt-1" style="color:var(--danger);">${isMatch ? f.matchMistakes + '회' : f.wrongItems.length}</div></div>
+              <div class="flex-1 text-center"><div class="t-xs c-3">${isMatch ? '완료 쌍' : '졸업'}</div><div class="t-lg tnum mt-1" style="color:var(--success);">${isMatch ? '15' : f.graduatedCount}</div></div>
+            </div>
+            <div class="flex gap-2 w-full" style="max-width:460px;">
+              ${f.wrongItems.length ? `<button data-action="launch-wrong-quiz" class="btn btn-rose-soft btn-lg flex-1">오답 바로 복습</button>` : ''}
+              <button data-action="exit-focus" class="btn btn-primary btn-lg flex-1">대시보드로 돌아가기</button>
+            </div>
+          </div>
+        `;
+      }
+
+      let fbHtml = '';
+      if (f.step === 'quiz' && f.qFeedback) {
+        const { ok, isTimeout, graduated, wordObj } = f.qFeedback;
+        const fbTitle = ok
+          ? (graduated ? '정답입니다! 오답노트에서 졸업했어요' : `정답입니다! ${wordObj.word} (${wordObj.meaning})`)
+          : (isTimeout ? `시간 초과: ${wordObj.word} (${wordObj.meaning})` : `정답: ${wordObj.word} (${wordObj.meaning})`);
+        fbHtml = `
+          <div class="feedback-sheet ${ok ? 'ok' : 'no'}">
+            <div class="focus-container flex-col gap-3" style="padding:0 20px;">
+              <div class="flex items-center gap-3">
+                ${ok ? Icons.fbOk(28) : isTimeout ? Icons.fbTime(28) : Icons.fbNo(28)}
+                <p class="fb-title" style="color:${ok ? 'var(--success)' : 'var(--danger)'};">${esc(fbTitle)}</p>
+              </div>
+              <div>
+                <p style="font-size:15.5px; font-weight:600; color:var(--text-1); margin:0;">${esc(wordObj.example || `${wordObj.word} · ${wordObj.meaning}`)}</p>
+                ${wordObj.translation ? `<p style="font-size:14.5px; color:var(--text-2); margin:4px 0 0;">${esc(wordObj.translation)}</p>` : ''}
+              </div>
+              <input type="text" class="input fb-memo-input" data-action="edit-memo" data-word-id="${esc(wordObj.id)}" placeholder="단어 1줄 메모 저장..." value="${esc(book.memos[wordObj.id] || '')}" />
+              <button data-action="quiz-next" class="btn fb-next-btn w-full ${ok ? 'btn-mint' : 'btn-rose'}">다음 문제</button>
+            </div>
+          </div>
+        `;
+      }
+
+      return `
+        <div class="focus-container">
+          <div class="flex items-center gap-3 mb-5">
+            <button data-action="exit-focus" class="pill-btn" style="padding:0 10px;" aria-label="닫기">${Icons.close(16)}</button>
+            <div class="flex-1">
+              <div class="flex items-center justify-between t-sm fw-700 mb-2">
+                <span class="c-2">${esc(title)}</span>
+                ${f.step === 'match' ? `<span id="match-elapsed" class="badge badge-amber tnum">0s</span>` : ''}
+              </div>
+              <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
+            </div>
+            ${hasQuizTimer ? `
+              <div id="radial-timer-wrap" class="radial-timer-wrap">
+                <svg class="radial-timer-svg" viewBox="0 0 44 44">
+                  <circle class="radial-timer-bg" cx="22" cy="22" r="18"></circle>
+                  <circle id="radial-timer-ring" class="radial-timer-ring" cx="22" cy="22" r="18" stroke-dasharray="113.097" stroke-dashoffset="0"></circle>
+                </svg>
+                <span id="radial-timer-text" class="radial-timer-text">--</span>
+              </div>
+            ` : ''}
+          </div>
+          ${body}
+        </div>
+        ${fbHtml}
+      `;
+    };
+
+    const renderModal = () => {
+      const root = document.getElementById('modal-root');
+      if (!State.modal) { root.innerHTML = ''; return; }
+
+      let inner = '';
+      if (State.modal === 'storage') {
+        inner = `
+          <div class="flex items-center justify-between">
+            <h2 class="t-lg c-1" style="margin:0;">데이터 저장 · 백업</h2>
+            <button data-action="close-modal" class="pill-btn">${Icons.close(15)}</button>
+          </div>
+          ${CFG.FS_OK ? `
+            <div class="card-soft">
+              <p class="t-sm fw-700 c-1" style="margin:0 0 4px;">실시간 로컬 파일 연동 (크롬 · 엣지)</p>
+              <p class="t-sm c-2" style="margin:0;">내 PC 폴더의 JSON 파일에 매 변경마다 자동으로 덮어쓰기 저장합니다.</p>
+            </div>
+            <div class="flex gap-2 flex-wrap">
+              ${Storage.savedHandle && !Storage.fileHandle ? `<button data-action="fs-reconnect" class="btn btn-primary btn-sm w-full">이전 파일 다시 연결</button>` : ''}
+              <button data-action="fs-create" class="btn btn-primary btn-sm flex-1">새 저장 파일 만들기</button>
+              <button data-action="fs-open" class="btn btn-outline btn-sm flex-1">기존 파일 연결하기</button>
+            </div>
+          ` : `
+            <div class="card-soft" style="background:var(--amber-soft); border-color:var(--amber-border);">
+              <p class="t-sm fw-700" style="color:var(--amber); margin:0 0 4px;">브라우저 자동 저장 활성화 (로컬 백업 권장)</p>
+              <p class="t-sm c-2" style="margin:0;">사파리·모바일 환경에서는 브라우저 이중 자동 저장이 작동 중입니다. 학습 후 JSON 백업을 내려받거나 화면에 끌어다 놓아 복원하세요.</p>
+            </div>
+          `}
+          <div class="flex gap-2">
+            <button data-action="export-json" class="btn btn-primary btn-sm flex-1">${Icons.download(15)}<span>JSON 백업 저장</span></button>
+            <label class="btn btn-outline btn-sm flex-1" style="cursor:pointer;">
+              <span>JSON 복원하기</span>
+              <input id="json-import-input" type="file" accept=".json" class="hidden" />
+            </label>
+          </div>
+          <p class="t-xs c-3" style="margin:0;">개인 Gemini API 키는 보안을 위해 백업 파일에서 자동 제외됩니다.</p>
+          <div style="padding-top:12px; border-top:1px solid var(--border); display:flex; justify-content:flex-end;">
+            <button data-action="open-modal" data-modal="confirmResetAll" class="btn btn-rose-soft btn-xs">전체 데이터 초기화</button>
+          </div>
+        `;
+      } else if (State.modal === 'api') {
+        const keyVal = Gemini.getKey();
+        const m = State.apiModal.model;
+        inner = `
+          <div class="flex items-center justify-between">
+            <h2 class="t-lg c-1" style="margin:0;">개인 Gemini API 연동</h2>
+            <button data-action="close-modal" class="pill-btn">${Icons.close(15)}</button>
+          </div>
+          <p class="t-sm c-2" style="margin:0;">API 키는 <strong>내 기기 브라우저에만 저장</strong>되며 백업 파일에 포함되지 않습니다. 키 없이도 오프라인 학습과 AI 연동 정밀 학습 진단 복사를 100% 사용할 수 있습니다.</p>
+          <div class="card-soft t-xs c-2" style="line-height:1.65;">
+            <strong class="c-1">무료 API 키 발급 방법:</strong><br/>
+            1. Google AI Studio (aistudio.google.com) 로그인<br/>
+            2. 좌측 메뉴 <strong>Get API key → Create API key</strong> 클릭<br/>
+            3. 생성된 키를 아래에 붙여넣고 연결 테스트 진행
+          </div>
+          <div>
+            <label class="t-sm fw-700 c-2">API 키</label>
+            <div class="flex gap-2 mt-1">
+              <input id="api-key-input" type="${State.apiModal.showKey ? 'text' : 'password'}" class="input flex-1" placeholder="AIzaSy..." value="${esc(keyVal)}" />
+              <button data-action="toggle-api-vis" class="btn btn-outline btn-sm">${State.apiModal.showKey ? '숨기기' : '보기'}</button>
+            </div>
+          </div>
+          <div>
+            <div class="t-sm fw-700 c-2 mb-2">사용 모델</div>
+            <div class="choice-group">
+              ${[['gemini-2.5-flash', 'gemini-2.5-flash (기본)'], ['gemini-2.5-flash-lite', 'gemini-2.5-flash-lite (경량)'], ['gemini-2.0-flash', 'gemini-2.0-flash (안정)']].map(([val, lbl]) => `
+                <button data-action="select-api-model" data-model="${val}" class="choice-pill ${m === val ? 'active' : ''}">${lbl}</button>
+              `).join('')}
+            </div>
+          </div>
+          ${State.apiModal.statusText ? `<div class="t-sm fw-700" style="color:${State.apiModal.statusType === 'ok' ? 'var(--success)' : State.apiModal.statusType === 'err' ? 'var(--danger)' : 'var(--brand)'};">${esc(State.apiModal.statusText)}</div>` : ''}
+          <div class="flex gap-2">
+            <button data-action="test-save-api" class="btn btn-primary btn-sm flex-1">연결 테스트 및 저장</button>
+            <button data-action="clear-api" class="btn btn-rose-soft btn-sm">키 삭제</button>
+          </div>
+        `;
+      } else if (State.modal === 'csv') {
+        const hdr = State.csv.rows[0] || [];
+        const find = (kws) => hdr.findIndex(h => kws.some(k => (h || '').toLowerCase().includes(k)));
+        const dIdx = find(['day', '일', '차', 'unit']);
+        const wIdx = find(['word', '단어', '표제어', '영어', 'eng']);
+        const mIdx = find(['mean', '뜻', '의미', '한글', 'kor']);
+        const exIdx = find(['exam', '예문', 'sentence']);
+        const trIdx = find(['trans', '해석', '번역']);
+        const opts = (def, noneLbl) => (noneLbl ? `<option value="-1">${noneLbl}</option>` : '') +
+          hdr.map((h, i) => `<option value="${i}" ${i === def ? 'selected' : ''}>열 ${i + 1} (${esc(h)})</option>`).join('');
+
+        inner = `
+          <div class="flex items-center justify-between">
+            <h2 class="t-lg c-1" style="margin:0;">새 단어장 추가</h2>
+            <button data-action="close-modal" class="pill-btn">${Icons.close(15)}</button>
+          </div>
+          <label class="card-soft text-center flex-col items-center gap-2" style="border:1.5px dashed var(--border-hover); cursor:pointer; padding:24px 16px;">
+            <input id="csv-file-input" type="file" accept=".csv" class="hidden" />
+            ${Icons.upload(28)}
+            <p class="t-base fw-700 c-1" style="margin:0;">CSV 파일 선택 또는 끌어다 놓기</p>
+            <p class="t-sm c-3" style="margin:0;">${esc(State.csv.filename || 'UTF-8 및 한국 엑셀(EUC-KR) 자동 인식')}</p>
+          </label>
+          <div class="flex justify-between items-center">
+            <span class="t-xs c-3">양식이 필요하신가요?</span>
+            <button data-action="download-sample-csv" class="btn btn-outline btn-xs">${Icons.download(13)}<span>샘플 CSV 다운로드</span></button>
+          </div>
+          ${State.csv.rows.length > 1 ? `
+            <div class="flex items-center justify-between card-soft" style="padding:10px 14px;">
+              <span class="t-sm fw-700 c-2">인식된 행: ${State.csv.rows.length - 1}개 (한글 깨짐 시 전환)</span>
+              <div class="flex gap-1">
+                <button data-action="csv-enc" data-enc="utf-8" class="btn btn-xs ${State.csv.encoding === 'utf-8' ? 'btn-primary' : 'btn-outline'}">UTF-8</button>
+                <button data-action="csv-enc" data-enc="euc-kr" class="btn btn-xs ${State.csv.encoding === 'euc-kr' ? 'btn-primary' : 'btn-outline'}">EUC-KR</button>
+              </div>
+            </div>
+            <div style="overflow-x:auto; border:1px solid var(--border); border-radius:12px;">
+              <table class="preview-table">${State.csv.rows.slice(0, 4).map((r, ri) => `<tr>${r.map(c => ri === 0 ? `<th>${esc(c)}</th>` : `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</table>
+            </div>
+            <div>
+              <label class="t-sm fw-700 c-2">단어장 이름</label>
+              <input id="csv-name" type="text" class="input mt-1" value="${esc(State.csv.filename.replace(/\.csv$/i, ''))}" />
+            </div>
+            <div>
+              <div class="t-sm fw-700 c-2 mb-2">카테고리</div>
+              <div class="choice-group">
+                ${['토익', '수능/내신', '토플/아이엘츠', '비즈니스', '기타'].map(p => `<button data-action="csv-purpose" data-val="${p}" class="choice-pill ${State.csv.purpose === p ? 'active' : ''}">${p}</button>`).join('')}
+              </div>
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+              <div><label class="t-xs fw-700 c-2">DAY 열</label><select id="col-day" class="custom-select mt-1">${opts(dIdx, '없음 (30단어씩 분할)')}</select></div>
+              <div><label class="t-xs fw-700 c-2">영단어 열 *</label><select id="col-word" class="custom-select mt-1">${opts(wIdx !== -1 ? wIdx : (dIdx === 0 ? 1 : 0), null)}</select></div>
+              <div><label class="t-xs fw-700 c-2">뜻 열 *</label><select id="col-meaning" class="custom-select mt-1">${opts(mIdx !== -1 ? mIdx : 1, null)}</select></div>
+              <div><label class="t-xs fw-700 c-2">예문 열</label><select id="col-example" class="custom-select mt-1">${opts(exIdx, '없음')}</select></div>
+              <div><label class="t-xs fw-700 c-2">해석 열</label><select id="col-trans" class="custom-select mt-1">${opts(trIdx, '없음')}</select></div>
+            </div>
+            <button data-action="csv-save" class="btn btn-primary btn-lg w-full">단어장 저장하기</button>
+          ` : ''}
+        `;
+      } else if (State.modal === 'renameBook') {
+        const b = State.store.books.find(x => x.id === State.targetBookId);
+        if (b) {
+          inner = `
+            <div class="flex items-center justify-between">
+              <h2 class="t-lg c-1" style="margin:0;">단어장 이름 · 태그 변경</h2>
+              <button data-action="close-modal" class="pill-btn">${Icons.close(15)}</button>
+            </div>
+            <div>
+              <label class="t-sm fw-700 c-2">단어장 이름</label>
+              <input id="rename-book-input" type="text" class="input mt-1" value="${esc(b.name)}" />
+            </div>
+            <div>
+              <div class="t-sm fw-700 c-2 mb-2">카테고리</div>
+              <div class="choice-group">
+                ${['토익', '수능/내신', '토플/아이엘츠', '비즈니스', '기타'].map(p => `<button data-action="set-rename-purpose" data-val="${p}" class="choice-pill ${State.renamePurpose === p ? 'active' : ''}">${p}</button>`).join('')}
+              </div>
+            </div>
+            <div class="flex gap-2">
+              <button data-action="close-modal" class="btn btn-outline btn-sm flex-1">취소</button>
+              <button data-action="confirm-rename-book" class="btn btn-primary btn-sm flex-1">저장</button>
+            </div>
+          `;
+        }
+      } else if (State.modal === 'confirmResetBook') {
+        const b = State.store.books.find(x => x.id === State.targetBookId);
+        inner = `
+          <h2 class="t-lg c-1" style="margin:0;">진도 초기화</h2>
+          <p class="t-base c-2" style="margin:0;"><strong>${esc(b?.name || '')}</strong>의 모든 회독 진도, 오답 기록, 모의고사 추이를 초기화할까요? (단어와 메모는 유지됩니다)</p>
+          <div class="flex gap-2 mt-2">
+            <button data-action="close-modal" class="btn btn-outline btn-sm flex-1">취소</button>
+            <button data-action="confirm-reset-book" class="btn btn-rose btn-sm flex-1">초기화</button>
+          </div>
+        `;
+      } else if (State.modal === 'confirmDeleteBook') {
+        const b = State.store.books.find(x => x.id === State.targetBookId);
+        inner = `
+          <h2 class="t-lg c-1" style="margin:0;">단어장 삭제</h2>
+          <p class="t-base c-2" style="margin:0;"><strong>${esc(b?.name || '')}</strong> 단어장을 영구적으로 삭제할까요?</p>
+          <div class="flex gap-2 mt-2">
+            <button data-action="close-modal" class="btn btn-outline btn-sm flex-1">취소</button>
+            <button data-action="confirm-delete-book" class="btn btn-rose btn-sm flex-1">삭제</button>
+          </div>
+        `;
+      } else if (State.modal === 'confirmResetAll') {
+        inner = `
+          <h2 class="t-lg c-1" style="margin:0;">전체 데이터 초기화</h2>
+          <p class="t-base c-2" style="margin:0;">모든 단어장과 학습 기록을 삭제하고 기본 샘플 단어장 상태로 되돌릴까요?</p>
+          <div class="flex gap-2 mt-2">
+            <button data-action="close-modal" class="btn btn-outline btn-sm flex-1">취소</button>
+            <button data-action="confirm-reset-all" class="btn btn-rose btn-sm flex-1">전체 초기화</button>
+          </div>
+        `;
+      }
+
+      root.innerHTML = `<div class="modal-backdrop" data-action="backdrop-close"><div class="modal-panel flex-col gap-4">${inner}</div></div>`;
+    };
+
+    const closeModal = () => { State.modal = null; renderModal(); };
+
+    const render = () => {
+      const app = document.getElementById('app');
+      if (!app) return;
+      if (State.view === 'library') {
+        app.innerHTML = renderVaultView();
+      } else if (State.view === 'book') {
+        const book = getBook();
+        let tabHtml = '';
+        if (State.activeTab === 'study') tabHtml = renderStudyTab(book);
+        else if (State.activeTab === 'practice') tabHtml = renderPracticeTab(book);
+        else tabHtml = renderGrowthTab(book);
+
+        app.innerHTML = `
+          ${renderBookHeader(book)}
+          <main class="container">${tabHtml}</main>
+          <nav class="bottom-nav">
+            <div class="bottom-nav-inner">
+              <button data-action="switch-tab" data-tab="study" class="mnav-btn ${State.activeTab === 'study' ? 'active' : ''}">${Icons.book(18)}<span>학습</span></button>
+              <button data-action="switch-tab" data-tab="practice" class="mnav-btn ${State.activeTab === 'practice' ? 'active' : ''}">${Icons.target(18)}<span>실전 훈련</span></button>
+              <button data-action="switch-tab" data-tab="growth" class="mnav-btn ${State.activeTab === 'growth' ? 'active' : ''}">${Icons.chart(18)}<span>리포트</span></button>
+            </div>
+          </nav>
+        `;
+      } else if (State.view === 'focus') {
+        app.innerHTML = renderFocusView();
+      }
+      renderModal();
+
+      const pop = document.getElementById('round-popover');
+      if (pop) {
+        const rect = pop.getBoundingClientRect();
+        if (rect.left < 12) pop.style.right = `${rect.left - 12}px`;
+      }
+    };
+
+    /* =========================================================================
+       9. CENTRALIZED EVENT DELEGATION
+       ========================================================================= */
+    document.addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-action]');
+      if (!btn) {
+        let changed = false;
+        if (State.roundPopoverOpen && !e.target.closest('.popover-anchor')) { State.roundPopoverOpen = false; changed = true; }
+        if (State.mobileMenuOpen && !e.target.closest('.header-actions-mobile')) { State.mobileMenuOpen = false; changed = true; }
+        if (State.deckMenuId && !e.target.closest('.deck-menu-popover')) { State.deckMenuId = null; changed = true; }
+        if (changed) render();
+        return;
+      }
+
+      const action = btn.dataset.action;
+      if (action === 'backdrop-close') { if (e.target === btn) closeModal(); return; }
+      if (['toggle-deck-menu', 'open-rename-book', 'export-book-csv', 'open-reset-book', 'open-delete-book'].includes(action)) {
+        e.stopPropagation();
+      }
+
+      switch (action) {
+        case 'go-library':
+          Timers.clearAll();
+          State.view = 'library';
+          State.activeBookId = null;
+          State.roundPopoverOpen = false;
+          State.mobileMenuOpen = false;
+          State.deckMenuId = null;
+          render();
+          break;
+
+        case 'open-book':
+          State.activeBookId = btn.dataset.bookId;
+          State.view = 'book';
+          State.activeTab = 'study';
+          State.roundPopoverOpen = false;
+          State.mobileMenuOpen = false;
+          State.deckMenuId = null;
+          render();
+          break;
+
+        case 'open-book':
+          State.activeBookId = btn.dataset.bookId;
+          State.view = 'book';
+          State.activeTab = 'study';
+          State.roundPopoverOpen = false;
+          State.deckMenuId = null;
+          render();
+          break;
+
+        case 'toggle-deck-menu':
+          State.deckMenuId = State.deckMenuId === btn.dataset.bookId ? null : btn.dataset.bookId;
+          render();
+          break;
+
+        case 'open-rename-book': {
+          const b = State.store.books.find(x => x.id === btn.dataset.bookId);
+          if (b) {
+            State.targetBookId = b.id;
+            State.renamePurpose = b.purpose || '기타';
+            State.deckMenuId = null;
+            State.modal = 'renameBook';
+            render();
+          }
+          break;
+        }
+
+        case 'set-rename-purpose':
+          State.renamePurpose = btn.dataset.val;
+          renderModal();
+          break;
+
+        case 'confirm-rename-book': {
+          const b = State.store.books.find(x => x.id === State.targetBookId);
+          const nm = document.getElementById('rename-book-input')?.value.trim();
+          if (b) {
+            if (nm) b.name = nm;
+            b.purpose = State.renamePurpose;
+            Storage.save(true);
+            closeModal();
+            render();
+            showToast('단어장 정보가 수정되었습니다');
+          }
+          break;
+        }
+
+        case 'export-book-csv': {
+          const b = State.store.books.find(x => x.id === btn.dataset.bookId);
+          State.deckMenuId = null;
+          Storage.exportBookCsv(b);
+          render();
+          break;
+        }
+
+        case 'open-reset-book':
+          State.targetBookId = btn.dataset.bookId;
+          State.deckMenuId = null;
+          State.modal = 'confirmResetBook';
+          render();
+          break;
+
+        case 'confirm-reset-book': {
+          const b = State.store.books.find(x => x.id === State.targetBookId);
+          if (b) {
+            b.dayProgress = {};
+            b.wordStats = {};
+            b.history = [];
+            b.lastStudiedDay = null;
+            b.currentRound = 1;
+            Storage.save(true);
+            closeModal();
+            render();
+            showToast('단어장 진도가 초기화되었습니다');
+          }
+          break;
+        }
+
+        case 'open-delete-book':
+          if (State.store.books.length <= 1) { State.deckMenuId = null; render(); return showToast('최소 1개의 단어장은 유지해야 합니다'); }
+          State.targetBookId = btn.dataset.bookId;
+          State.deckMenuId = null;
+          State.modal = 'confirmDeleteBook';
+          render();
+          break;
+
+        case 'confirm-delete-book':
+          State.store.books = State.store.books.filter(x => x.id !== State.targetBookId);
+          Storage.save(true);
+          closeModal();
+          render();
+          showToast('단어장이 삭제되었습니다');
+          break;
+
+        case 'confirm-reset-all':
+          Storage.resetAll();
+          break;
+
+        case 'switch-tab':
+          State.activeTab = btn.dataset.tab;
+          State.roundPopoverOpen = false;
+          State.mobileMenuOpen = false;
+          render();
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          break;
+
+        case 'toggle-round-popover':
+          e.stopPropagation();
+          State.roundPopoverOpen = !State.roundPopoverOpen;
+          State.mobileMenuOpen = false;
+          render();
+          break;
+
+        case 'toggle-mobile-menu':
+          e.stopPropagation();
+          State.mobileMenuOpen = !State.mobileMenuOpen;
+          State.roundPopoverOpen = false;
+          State.deckMenuId = null;
+          render();
+          break;
+
+        case 'set-round': {
+          const r = Number(btn.dataset.round) || 1;
+          getBook().currentRound = r;
+          State.roundPopoverOpen = false;
+          State.mobileMenuOpen = false;
+          Storage.save(true);
+          render();
+          showToast(`${r >= 3 ? '3회독+' : r + '회독'} 모드로 전환했습니다`);
+          break;
+        }
+
+        case 'select-day': {
+          const b = getBook();
+          State.selectedDayByBook[b.id] = normDay(btn.dataset.day);
+          render();
+          break;
+        }
+
+        case 'launch-step':
+          launchDayStep(normDay(btn.dataset.day), btn.dataset.step || 'scan');
+          break;
+
+        case 'launch-wrong-quiz': launchWrongQuiz(); break;
+        case 'launch-mock': launchMockExam(); break;
+        case 'launch-match': launchWordMatch(btn.dataset.scope || null); break;
+
+        case 'set-opt': {
+          const k = btn.dataset.key;
+          State[k] = k === 'mockCount' ? Number(btn.dataset.val) : btn.dataset.val;
+          render();
+          break;
+        }
+
+        case 'set-growth-sub':
+          State.growthSub = btn.dataset.sub;
+          render();
+          break;
+
+        case 'copy-ai-diagnosis': {
+          const b = getBook();
+          const hist = (b.history || []).slice(-10);
+          const avg = hist.length ? Math.round(hist.reduce((s, x) => s + x.score, 0) / hist.length) : 0;
+          const topWrong = b.words
+            .filter(w => (b.wordStats[w.id]?.wrongCount || 0) > 0)
+            .sort((a, z) => (b.wordStats[z.id]?.wrongCount || 0) - (b.wordStats[a.id]?.wrongCount || 0))
+            .slice(0, 12)
+            .map(w => `- ${w.word} (${w.meaning}) [오답 ${b.wordStats[w.id].wrongCount}회]${b.memos[w.id] ? ` / 메모: ${b.memos[w.id]}` : ''}`)
+            .join('\n') || '- 아직 오답 없음';
+          copyText(
+            `너는 나의 1:1 영어 학습 코치야. 아래는 내 '${b.name}'(${b.purpose}) 단어장 학습 데이터야.\n현재 회독: ${b.currentRound}회독 / 최근 평균 정답률: ${avg}%\n\n[자주 틀리는 단어 & 내 메모]\n${topWrong}\n\n1. 약점 패턴 진단\n2. 다음 7일 맞춤 보완 루틴 제안\n3. 가장 시급한 5단어로 실전 미니 테스트 3문제 출제`,
+            '학습 데이터 복사 완료! 구독 중인 AI 채팅창에 붙여넣으세요.'
+          );
+          break;
+        }
+
+        case 'exit-focus':
+          Timers.clearAll();
+          State.view = 'book';
+          render();
+          break;
+
+        case 'speak-text':
+          e.stopPropagation();
+          speak(btn.dataset.text, Number(btn.dataset.rate) || 1.0);
+          break;
+
+        case 'toggle-scan-reveal':
+          State.focus.scanRevealed = !State.focus.scanRevealed;
+          render();
+          break;
+
+        case 'scan-mark': {
+          const f = State.focus;
+          const w = f.scanItems[f.scanIdx];
+          if (btn.dataset.known === 'false' && w) {
+            f.scanUnknownIds.push(w.id);
+            const b = getBook();
+            const cur = b.wordStats[w.id] || { status: 'unseen', wrongCount: 0, streak: 0 };
+            b.wordStats[w.id] = { status: 'weak', wrongCount: (cur.wrongCount || 0) + 1, streak: 0 };
+          }
+          logActivity(1);
+          Storage.save(true);
+          f.scanIdx++;
+          f.scanRevealed = false;
+          if (f.scanIdx < f.scanItems.length) {
+            render();
+            speak(f.scanItems[f.scanIdx].word, (getBook().currentRound || 1) >= 3 ? 1.2 : 1.0);
+          } else {
+            const b = getBook();
+            const marked = f.scanItems.filter(x => f.scanUnknownIds.includes(x.id));
+            const rest = shuffle(f.scanItems.filter(x => !f.scanUnknownIds.includes(x.id)));
+            f.quizSets = buildQuizSets(b, [...marked, ...rest], b.currentRound || 1, true);
+            f.setIdx = 0; f.qIdx = 0; f.step = 'quiz';
+            prepareQuizQuestion();
+          }
+          break;
+        }
+
+        case 'set-quiz-mode':
+          State.focus.quizMode = btn.dataset.mode;
+          if (!State.focus.qAnswered) prepareQuizQuestion();
+          break;
+
+        case 'quiz-choice': {
+          const idx = Number(btn.dataset.idx);
+          const item = State.focus.quizSets[State.focus.setIdx]?.items[State.focus.qIdx];
+          if (item && !State.focus.qAnswered) resolveQuizAnswer(!!item.choices[idx]?.ok, idx, false);
+          break;
+        }
+
+        case 'quiz-typing-submit': {
+          const inp = document.getElementById('quiz-typing-input');
+          const item = State.focus.quizSets[State.focus.setIdx]?.items[State.focus.qIdx];
+          if (inp && item && !State.focus.qAnswered) {
+            resolveQuizAnswer(inp.value.trim().toLowerCase() === item.wordObj.word.toLowerCase(), -1, false);
+          }
+          break;
+        }
+
+        case 'quiz-next': {
+          const f = State.focus;
+          const curSet = f.quizSets[f.setIdx];
+          f.qIdx++;
+          if (curSet && f.qIdx < curSet.items.length) prepareQuizQuestion();
+          else if (f.setIdx + 1 < f.quizSets.length) { f.setIdx++; f.qIdx = 0; prepareQuizQuestion(); }
+          else finishQuizStep();
+          break;
+        }
+
+        case 's3-ai-gen':
+          loadStep3Sentences(true);
+          break;
+
+        case 'copy-s3-prompt': {
+          const b = getBook();
+          const tw = b.words.filter(w => w.day === State.focus.day).slice(0, 6).map(w => `${w.word}(${w.meaning})`).join(', ');
+          copyText(`[${b.purpose || '토익'}] 실전 문장 해석 5문제를 한 문장씩 출제하고 내 해석을 직독직해로 채점해 줘.\n오늘 단어: ${tw}`, '문장 훈련 프롬프트가 복사되었습니다');
+          break;
+        }
+
+        case 's3-submit': {
+          const f = State.focus;
+          const cur = f.s3Items[f.s3Idx];
+          const inp = document.getElementById('s3-input');
+          const ans = inp ? inp.value.trim() : '';
+          f.s3UserInput = ans;
+
+          let result = {
+            scoreText: '자가 확인',
+            chunked: cur.chunked,
+            feedback: '핵심 단어의 의미를 잘 잡으셨어요. 아래 해석과 비교해 스스로 체크해 보세요.',
+            usedApi: false,
+            wordId: cur.wordId || getBook().words.find(w => w.word.toLowerCase() === (cur.targetWord || '').toLowerCase())?.id || null
+          };
+
+          if (Gemini.isConnected() && ans) {
+            btn.disabled = true; btn.textContent = '채점 중...';
+            try {
+              const res = await Gemini.call(
+                `영어 문장: "${cur.sentence}"\n학습자 해석: "${ans}"\n점수(0~100), 직독직해, 1줄 피드백을 JSON으로 줘.`,
+                {
+                  type: 'OBJECT',
+                  properties: { score: { type: 'INTEGER' }, chunked: { type: 'STRING' }, feedback: { type: 'STRING' } },
+                  required: ['score', 'chunked', 'feedback']
+                }
+              );
+              if (res) {
+                result.scoreText = `${res.score}점`;
+                result.chunked = res.chunked;
+                result.feedback = res.feedback;
+                result.usedApi = true;
+              }
+            } catch {}
+          }
+          logActivity(2);
+          Storage.save(true);
+          f.s3Result = result;
+          render();
+          break;
+        }
+
+        case 's3-complete-now':
+          finishSession();
+          break;
+
+        case 's3-next': {
+          const f = State.focus;
+          if (btn.dataset.self === 'unknown' && f.s3Result?.wordId) {
+            const b = getBook();
+            const cur = b.wordStats[f.s3Result.wordId] || { status: 'unseen', wrongCount: 0, streak: 0 };
+            b.wordStats[f.s3Result.wordId] = { status: 'weak', wrongCount: (cur.wrongCount || 0) + 1, streak: 0 };
+            Storage.save(true);
+          }
+          f.s3Idx++;
+          f.s3Result = null;
+          f.s3UserInput = '';
+          if (f.s3Idx < f.s3Items.length) render();
+          else finishSession();
+          break;
+        }
+
+        case 'match-tap': {
+          const f = State.focus;
+          const side = btn.dataset.side;
+          const wid = btn.dataset.wordId;
+          if (f.matchMatchedIds.includes(wid)) break;
+          if (side === 'left') f.matchSelLeft = wid;
+          else f.matchSelRight = wid;
+
+          if (f.matchSelLeft && f.matchSelRight) {
+            const L = f.matchSelLeft, R = f.matchSelRight;
+            f.matchSelLeft = null; f.matchSelRight = null;
+            if (L === R) {
+              f.matchMatchedIds.push(L);
+              f.matchCombo++;
+              if (f.matchCombo > f.matchMaxCombo) f.matchMaxCombo = f.matchCombo;
+              logActivity(1);
+              Storage.save(true);
+              render();
+              if (f.matchMatchedIds.length >= 5) {
+                setTimeout(() => {
+                  f.matchRound++;
+                  if (f.matchRound < f.matchMaxRounds) loadMatchRound();
+                  else finishSession();
+                }, 320);
+              }
+            } else {
+              f.matchCombo = 0;
+              f.matchMistakes++;
+              f.matchShakeIds = ['L_' + L, 'R_' + R];
+              const b = getBook();
+              const cur = b.wordStats[L] || { status: 'unseen', wrongCount: 0, streak: 0 };
+              b.wordStats[L] = { status: 'weak', wrongCount: (cur.wrongCount || 0) + 1, streak: 0 };
+              Storage.save(true);
+              render();
+              setTimeout(() => { f.matchShakeIds = []; render(); }, 340);
+            }
+          } else {
+            render();
+          }
+          break;
+        }
+
+        case 'open-modal':
+          State.modal = btn.dataset.modal;
+          State.mobileMenuOpen = false;
+          State.roundPopoverOpen = false;
+          if (State.modal === 'api') {
+            State.apiModal = { model: Gemini.getModel(), showKey: false, statusText: '', statusType: '' };
+          } else if (State.modal === 'csv') {
+            State.csv = { buffer: null, rows: [], encoding: 'utf-8', filename: '', purpose: '토익' };
+          }
+          render();
+          break;
+
+        case 'close-modal': closeModal(); break;
+        case 'fs-create': Storage.createLinkedFile(); break;
+        case 'fs-open': Storage.openLinkedFile(); break;
+        case 'fs-reconnect': Storage.reconnectSaved(); break;
+        case 'export-json': Storage.exportJson(); break;
+        case 'download-sample-csv': Storage.downloadSampleCsv(); break;
+
+        case 'toggle-api-vis':
+          State.apiModal.showKey = !State.apiModal.showKey;
+          renderModal();
+          break;
+
+        case 'select-api-model':
+          State.apiModal.model = btn.dataset.model;
+          renderModal();
+          break;
+
+        case 'test-save-api': {
+          const key = document.getElementById('api-key-input')?.value.trim() || '';
+          if (!key) {
+            State.apiModal.statusText = 'API 키를 입력해 주세요.';
+            State.apiModal.statusType = 'err';
+            renderModal();
+            break;
+          }
+          State.apiModal.statusText = '연결 테스트 중...';
+          State.apiModal.statusType = 'info';
+          renderModal();
+          try {
+            await Gemini.call('Reply with OK', null, key, State.apiModal.model);
+            try {
+              localStorage.setItem(CFG.API_KEY, key);
+              localStorage.setItem(CFG.API_MODEL, State.apiModal.model);
+            } catch {}
+            State.apiModal.statusText = `연결 성공! (${State.apiModal.model}) 내 기기에 안전하게 저장되었습니다.`;
+            State.apiModal.statusType = 'ok';
+            render();
+          } catch (err) {
+            const st = err?.status || 0;
+            const det = err?.detail ? ` (${err.detail.slice(0, 90)})` : '';
+            let msg = `연결 실패 (HTTP ${st})${det}`;
+            if (window.location.protocol === 'file:' && st === 0) msg = '사파리 로컬 파일(file://) 보안 정책으로 외부 API 호출이 차단되었습니다. GitHub Pages(https://)에 올려 접속해 주세요.';
+            else if (st === 400) msg = `잘못된 API 키 형식입니다 (HTTP 400). 공백이나 오타를 확인해 주세요.${det}`;
+            else if (st === 403) msg = `API 키 권한 오류입니다 (HTTP 403). Google AI Studio에서 새 키를 발급해 보세요.${det}`;
+            else if (st === 404) msg = `선택한 모델(${State.apiModal.model})을 찾을 수 없습니다 (HTTP 404). 다른 모델을 선택해 주세요.${det}`;
+            else if (st === 429) msg = `무료 할당량을 초과했습니다 (HTTP 429). 잠시 후 다시 시도하거나 경량 모델로 변경해 보세요.${det}`;
+            State.apiModal.statusText = msg;
+            State.apiModal.statusType = 'err';
+            renderModal();
+          }
+          break;
+        }
+
+        case 'clear-api':
+          try { localStorage.removeItem(CFG.API_KEY); } catch {}
+          State.apiModal.statusText = '';
+          render();
+          showToast('API 키가 삭제되었습니다');
+          break;
+
+        case 'csv-enc': decodeCsv(btn.dataset.enc); break;
+        case 'csv-purpose': State.csv.purpose = btn.dataset.val; renderModal(); break;
+
+        case 'csv-save': {
+          const cDay = Number(document.getElementById('col-day')?.value ?? -1);
+          const cWord = Number(document.getElementById('col-word')?.value ?? 0);
+          const cMean = Number(document.getElementById('col-meaning')?.value ?? 1);
+          const cEx = Number(document.getElementById('col-example')?.value ?? -1);
+          const cTr = Number(document.getElementById('col-trans')?.value ?? -1);
+          const name = document.getElementById('csv-name')?.value.trim() || '새 단어장';
+
+          const words = []; const dayOrder = []; let idx = 0;
+          for (let i = 1; i < State.csv.rows.length; i++) {
+            const r = State.csv.rows[i];
+            const word = (r[cWord] || '').trim();
+            const meaning = (r[cMean] || '').trim();
+            if (!word || !meaning) continue;
+            let day = cDay !== -1 ? (r[cDay] || '').trim() : `DAY ${Math.floor(idx / 30) + 1}`;
+            if (/^\d+$/.test(day)) day = `DAY ${day}`;
+            day = normDay(day);
+            if (!dayOrder.includes(day)) dayOrder.push(day);
+            words.push({
+              id: `w_${Date.now()}_${idx}`, day, word, meaning,
+              example: cEx !== -1 ? (r[cEx] || '').trim() : '',
+              translation: cTr !== -1 ? (r[cTr] || '').trim() : ''
+            });
+            idx++;
+          }
+          if (!words.length) return showToast('추출된 단어가 없습니다');
+          State.store.books.unshift({
+            id: `book_${Date.now()}`, name, purpose: State.csv.purpose, currentRound: 1,
+            lastStudiedDay: null, words, dayOrder, dayProgress: {}, wordStats: {}, memos: {}, history: []
+          });
+          Storage.save(true);
+          closeModal();
+          render();
+          showToast(`${words.length}단어 단어장이 추가되었습니다`);
+          break;
+        }
+      }
+    });
+
+    document.addEventListener('input', (e) => {
+      const t = e.target;
+      if (t.dataset.action === 'growth-search') {
+        State.growthSearch = t.value;
+        const pos = t.selectionStart;
+        render();
+        const nextInp = document.querySelector('[data-action="growth-search"]');
+        if (nextInp) { nextInp.focus(); try { nextInp.setSelectionRange(pos, pos); } catch {} }
+      }
+    });
+
+    document.addEventListener('change', (e) => {
+      const t = e.target;
+      if (t.dataset.action === 'edit-memo') {
+        const wid = t.dataset.wordId;
+        const v = t.value.trim();
+        if (v) getBook().memos[wid] = v;
+        else delete getBook().memos[wid];
+        Storage.save(true);
+        showToast('메모 저장됨');
+      } else if (t.id === 'csv-file-input' && t.files?.[0]) {
+        handleCsvFile(t.files[0]);
+      } else if (t.id === 'json-import-input' && t.files?.[0]) {
+        Storage.importJsonFile(t.files[0]);
+        t.value = '';
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        if (State.modal) { closeModal(); return; }
+        if (State.roundPopoverOpen || State.mobileMenuOpen || State.deckMenuId) {
+          State.roundPopoverOpen = false;
+          State.mobileMenuOpen = false;
+          State.deckMenuId = null;
+          render();
+          return;
+        }
+      }
+      if (State.view !== 'focus' || e.target.tagName === 'TEXTAREA') return;
+      const f = State.focus;
+      if (f.step === 'scan' && e.target.tagName !== 'INPUT') {
+        if (e.code === 'Space') { e.preventDefault(); f.scanRevealed = !f.scanRevealed; render(); }
+        else if (e.key === '1') document.querySelector('[data-action="scan-mark"][data-known="true"]')?.click();
+        else if (e.key === '2') document.querySelector('[data-action="scan-mark"][data-known="false"]')?.click();
+      } else if (f.step === 'quiz') {
+        if (f.qAnswered && e.key === 'Enter') { e.preventDefault(); document.querySelector('[data-action="quiz-next"]')?.click(); }
+        else if (!f.qAnswered && e.target.id === 'quiz-typing-input' && e.key === 'Enter') { e.preventDefault(); document.querySelector('[data-action="quiz-typing-submit"]')?.click(); }
+        else if (!f.qAnswered && e.target.tagName !== 'INPUT' && ['1', '2', '3', '4'].includes(e.key)) {
+          document.querySelector(`[data-action="quiz-choice"][data-idx="${Number(e.key) - 1}"]`)?.click();
+        }
+      }
+    });
+
+    let dragCnt = 0;
+    window.addEventListener('dragenter', (e) => {
+      if (e.dataTransfer?.types?.includes('Files')) {
+        dragCnt++;
+        const ov = document.getElementById('global-drop-overlay');
+        if (ov && State.modal !== 'csv') {
+          ov.innerHTML = `${Icons.folder(56)}<h2 class="t-lg" style="margin:0;">여기에 JSON 백업 또는 CSV 파일을 놓으세요</h2><p class="t-base" style="opacity:0.9; margin:0;">자동으로 인식해 복원하거나 새 단어장을 추가합니다</p>`;
+          ov.classList.remove('hidden');
+        }
+      }
+    });
+    window.addEventListener('dragleave', () => {
+      dragCnt = Math.max(0, dragCnt - 1);
+      if (dragCnt === 0) document.getElementById('global-drop-overlay')?.classList.add('hidden');
+    });
+    window.addEventListener('dragover', (e) => e.preventDefault());
+    window.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dragCnt = 0;
+      document.getElementById('global-drop-overlay')?.classList.add('hidden');
+      const file = e.dataTransfer?.files?.[0];
+      if (!file) return;
+      if (file.name.toLowerCase().endsWith('.json')) Storage.importJsonFile(file);
+      else if (file.name.toLowerCase().endsWith('.csv')) {
+        State.modal = 'csv';
+        renderModal();
+        handleCsvFile(file);
+      }
+    });
+
+    /* =========================================================================
+       10. SAFE BOOTSTRAP
+       ========================================================================= */
+    const init = async () => {
+      try {
+        const iconHref = document.getElementById('apple-icon-link')?.href || '';
+        const manifest = {
+          name: '보카 트레이너', short_name: '보카 트레이너', start_url: '.',
+          display: 'standalone', background_color: '#F8FAFC', theme_color: '#4F46E5',
+          icons: iconHref ? [{ src: iconHref, sizes: '180x180', type: 'image/svg+xml' }] : []
+        };
+        const link = document.createElement('link');
+        link.rel = 'manifest';
+        link.href = URL.createObjectURL(new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' }));
+        document.head.appendChild(link);
+      } catch {}
+
+      try { State.store = await Storage.load(); }
+      catch { State.store = Storage.normalizeStore(null); }
+
+      try { render(); }
+      catch (err) {
+        console.error(err);
+        const app = document.getElementById('app');
+        if (app) app.innerHTML = `<div class="container"><div class="card">초기화 중 오류가 발생했습니다. 페이지를 새로고침해 주세요.</div></div>`;
+      }
+    };
+
+    document.addEventListener('DOMContentLoaded', init);
+  })();
+  </script>
+</body>
+</html>
