@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ko">
+<html lang="ko" data-accent="indigo">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
@@ -10,16 +10,22 @@
   <meta name="apple-mobile-web-app-title" content="보카 트레이너" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="theme-color" content="#F8FAFC" />
+  <meta name="theme-color" content="#FFFFFF" />
 
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='32' fill='%234F46E5'/%3E%3Cpath d='M32 42c0-4 3-7 7-7h18c5 0 7 3 7 7v48c0-4-3-7-7-7H39c-4 0-7 3-7 7V42z' fill='%23E8ECFF'/%3E%3Cpath d='M96 42c0-4-3-7-7-7H71c-5 0-7 3-7 7v48c0-4-3-7-7-7h18c4 0 7 3 7 7V42z' fill='%23FFFFFF'/%3E%3Cpath d='M92 24l2.5 6.5L101 33l-6.5 2.5L92 42l-2.5-6.5L83 33l6.5-2.5L92 24z' fill='%23FFF1D6'/%3E%3C/svg%3E" />
-  <link id="apple-icon-link" rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='42' fill='%234F46E5'/%3E%3Cpath d='M44 58c0-5 4-9 9-9h26c7 0 11 4 11 10v68c0-5-4-9-11-9H53c-5 0-9 4-9 9V58z' fill='%23E8ECFF'/%3E%3Cpath d='M136 58c0-5-4-9-9-9h-26c-7 0-11 4-11 10v68c0-5-4-9-11-9h26c5 0 9 4 9 9V58z' fill='%23FFFFFF'/%3E%3Cpath d='M130 32l3.5 9 9 3.5-9 3.5-3.5 9-3.5-9-9-3.5 9-3.5 3.5-9z' fill='%23FFF1D6'/%3E%3C/svg%3E" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='28' fill='%233730A3'/%3E%3Cpath d='M24 30L57.6 102H70.4L104 30H86.4L64 79.5L41.6 30H24Z' fill='%23FFFFFF'/%3E%3Ccircle cx='64' cy='30' r='10' fill='%23FFFFFF' opacity='0.6'/%3E%3C/svg%3E" />
+  <link id="apple-icon-link" rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%233730A3'/%3E%3Cpath d='M34 42L81 143H99L146 42H121.5L90 112L58.5 42H34Z' fill='%23FFFFFF'/%3E%3Ccircle cx='90' cy='42' r='14' fill='%23FFFFFF' opacity='0.6'/%3E%3C/svg%3E" />
 
-  <!-- Single Static Webfont: Pretendard -->
+  <!-- Typography: Inter (Hero/English) + Pretendard (Korean UI) + Noto Sans JP (Japanese Kanji) + JetBrains Mono (Data) -->
   <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard-dynamic-subset.min.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+JP:wght@500;700;800&display=swap" rel="stylesheet" />
 
   <!-- Application Stylesheet -->
   <link rel="stylesheet" href="./css/styles.css" />
+
+  <!-- Local SheetJS Bundle (Offline & GitHub Pages .xlsx / .xls / .csv support) -->
+  <script defer src="./js/vendor/xlsx.mini.min.js"></script>
 
   <!-- Application Modules (Ordered defer scripts: works on both GitHub Pages & local file://) -->
   <script defer src="./js/config.js"></script>

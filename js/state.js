@@ -4,10 +4,33 @@
   const App = (window.VocaApp = window.VocaApp || {});
   const { CFG, Utils } = App;
 
+  const createInitialCsvState = () => ({
+    buffer: null,
+    isExcel: false,
+    sheetNames: [],
+    selectedSheet: '',
+    sheetAsDay: false,
+    rawSheetMap: null,
+    rawRows: [],
+    rows: [],
+    encoding: 'utf-8',
+    filename: '',
+    name: '',
+    purpose: '토익',
+    hasHeader: true,
+    fillDownDay: false,
+    hasFillDownCandidate: false,
+    splitKanaParen: false,
+    hasKanaParenCandidate: false,
+    cols: { day: -1, word: 0, reading: -1, meaning: 1, example: -1, trans: -1 },
+    skippedOpen: false
+  });
+
   const createInitialFocusState = () => ({
     mode: null, // 'day' | 'wrong' | 'bookmark' | 'aiFocus' | 'mock' | 'match'
     day: 'DAY 1',
     step: 'scan', // 'scan' | 'quiz' | 'sentence' | 'match' | 'complete'
+    showFurigana: true,
     // Step 1: Word Browse (단어 보기) + Full Undo Stack
     scanItems: [],
     scanIdx: 0,
@@ -20,7 +43,7 @@
     qIdx: 0,
     qAnswered: false,
     qTypedValue: '',
-    quizMode: 'auto', // 'auto' | 'blank' | 'lc' | 'typing'
+    quizMode: 'auto', // 'auto' | 'jp_reading' | 'blank' | 'lc' | 'typing'
     quizEndTs: 0,
     quizTotalMs: 0,
     quizFrozenRemainMs: 0,
@@ -30,6 +53,8 @@
     qAutoAdvancing: false,
     totalAnswered: 0,
     totalCorrect: 0,
+    dayTotalAnswered: 0,
+    dayTotalCorrect: 0,
     wrongItems: [],
     graduatedCount: 0,
     requeue: [],
@@ -41,6 +66,7 @@
     s3Answered: false,
     s3Ok: false,
     // Word Match (60s integrated countdown)
+    matchMode: 'meaning', // 'meaning' | 'reading' (JP only)
     matchPool: [],
     matchRoundPools: [],
     matchRound: 0,
@@ -65,14 +91,20 @@
   });
 
   const State = {
-    store: { books: [], activityLog: {}, unsavedChanges: 0, lastBackupAt: null, settings: { ttsAccent: 'en-US', skipMastered: true } },
+    store: {
+      books: [],
+      activityLog: {},
+      unsavedChanges: 0,
+      lastBackupAt: null,
+      settings: { ttsAccent: 'en-US', skipMastered: true, themeAccent: 'indigo', showFurigana: true }
+    },
     view: 'library', // 'library' | 'book' | 'focus'
     activeBookId: null,
     activeTab: 'study', // 'study' | 'practice' | 'growth'
     selectedDayByBook: {},
     brandMenuOpen: false,
     roundPopoverOpen: false,
-    mobileMenuOpen: false,
+    settingsPopoverOpen: false,
     deckMenuId: null,
 
     modal: null,
@@ -83,11 +115,13 @@
     mockScope: 'learned', // 'learned' | 'all' | 'wrong' | 'bookmark'
     mockCount: 10,
     matchScope: 'recent', // 'recent' | 'wrong' | 'bookmark' | 'random'
+    matchMode: 'meaning', // 'meaning' | 'reading'
 
     growthSub: 'wrong', // 'wrong' | 'bookmark' | 'memo' | 'all'
     growthDayFilter: 'ALL',
     growthSearch: '',
     growthLimit: CFG.NOTES_PAGE_SIZE,
+    dayGridCollapsed: true,
     notesCollapsed: true,
     aiReportCollapsed: true,
     aiReportLoading: false,
@@ -97,16 +131,12 @@
     exampleGenModal: null, // { day, missingCount, loading, progressText, errorText }
     dismissedExampleDays: {},
 
-    csv: {
-      buffer: null,
-      rows: [],
-      encoding: 'utf-8',
-      filename: '',
-      name: '',
-      purpose: '토익',
-      hasHeader: true,
-      cols: { day: -1, word: 0, meaning: 1, example: -1, trans: -1 }
-    },
+    backupSnapshots: [],
+    snapshotsExpanded: false,
+    importPending: null, // { filename, parsed, bookCount, wordCount }
+
+    csv: createInitialCsvState(),
+
     apiModal: {
       draftKey: '',
       model: 'gemini-flash-latest',
@@ -174,9 +204,11 @@
   };
 
   /* =========================================================================
-     DOMAIN SELECTORS, EXAMPLE ELIGIBILITY & 7-DAY SNAPSHOT METRICS
+     DOMAIN SELECTORS, JLPT HELPERS, EXAMPLE ELIGIBILITY & SNAPSHOT METRICS
      ========================================================================= */
   const getBook = () => State.store.books.find(b => b.id === State.activeBookId) || State.store.books[0];
+
+  const isJapaneseBook = (book) => Utils.isJapaneseBook(book);
 
   const getSelectedDay = (book) => {
     if (!book || !book.dayOrder.length) return 'DAY 1';
@@ -190,8 +222,8 @@
 
   const hasValidExample = (w) => !!(w && w.example && w.example.trim().length > 0);
   const hasValidSentencePair = (w) => !!(hasValidExample(w) && w.translation && w.translation.trim().length > 0);
+  const hasKanjiReadingPair = (w) => !!(w && Utils.hasKanji(w.word) && w.reading && w.reading.trim().length > 0);
 
-  /** Inspect example completeness for a given DAY */
   const getDayExampleStats = (book, day) => {
     if (!book) return { total: 0, withExample: 0, withBoth: 0, missingExample: 0, allHaveExample: false, allReadyForSentence: false };
     const words = book.words.filter(w => w.day === day);
@@ -214,14 +246,23 @@
     return book.words.filter(w => w.day === day && hasValidSentencePair(w));
   };
 
-  /** Check whether current quiz set contains at least one word eligible for sentence-blank mode */
   const hasQuizBlankCandidates = (focus = State.focus) => {
     const curSet = focus?.quizSets?.[focus.setIdx];
     if (!curSet || !Array.isArray(curSet.items)) return false;
-    return curSet.items.some(it => !!Utils.makeBlank(it.wordObj?.example, it.wordObj?.word));
+    return curSet.items.some(it => !!Utils.makeBlank(it.wordObj?.example, it.wordObj?.word, it.wordObj?.reading));
   };
 
-  /** Mock Exam requires authentic example + translation (3 sentence-based modes) */
+  const hasQuizReadingCandidates = (focus = State.focus) => {
+    const curSet = focus?.quizSets?.[focus.setIdx];
+    if (!curSet || !Array.isArray(curSet.items)) return false;
+    return curSet.items.some(it => hasKanjiReadingPair(it.wordObj));
+  };
+
+  const getMatchReadingEligibleWords = (book) => {
+    if (!book) return [];
+    return book.words.filter(hasKanjiReadingPair);
+  };
+
   const getMockEligibleWords = (book, scope = State.mockScope) => {
     if (!book) return [];
     let pool = book.words;
@@ -239,28 +280,26 @@
   const getDayStatus = (book, day) => {
     const rKey = `r${book.currentRound || 1}`;
     const rec = book.dayProgress[day]?.[rKey];
-    if (!rec) return { code: 'unstarted', label: '미학습', badge: 'badge-muted' };
+    if (!rec) return { code: 'unstarted', label: '미학습', badge: 'badge-muted', dot: 'dot-gray', bestAcc: null };
     if (rec.status === 'done') {
       const words = book.words.filter(w => w.day === day);
       const hasWeak = words.some(w => Utils.normalizeWordStatus(book.wordStats[w.id]?.status) === 'weak');
       const hasUnseen = words.some(w => Utils.normalizeWordStatus(book.wordStats[w.id]?.status) === 'unseen');
       const allMastered = words.length > 0 && words.every(w => Utils.normalizeWordStatus(book.wordStats[w.id]?.status) === 'mastered');
       if (allMastered || (words.length > 0 && (rec.bestAcc || 0) >= 90 && !hasWeak && !hasUnseen)) {
-        return { code: 'mastered', label: '완전 정복', badge: 'badge-amber' };
+        return { code: 'mastered', label: '완전 정복', badge: 'badge-amber', dot: 'dot-amber', bestAcc: rec.bestAcc ?? 100 };
       }
-      return { code: 'done', label: '완료', badge: 'badge-mint' };
+      return { code: 'done', label: '완료', badge: 'badge-mint', dot: 'dot-mint', bestAcc: rec.bestAcc ?? null };
     }
-    return { code: 'inprogress', label: '진행 중', badge: 'badge-brand' };
+    return { code: 'inprogress', label: '진행 중', badge: 'badge-brand', dot: 'dot-brand', bestAcc: rec.bestAcc || null };
   };
 
-  /** Check whether every DAY in the book has been completed at least once in current round */
   const isRoundFullyCompleted = (book) => {
     if (!book || !book.dayOrder.length) return false;
     const rKey = `r${book.currentRound || 1}`;
     return book.dayOrder.every(d => book.dayProgress[d]?.[rKey]?.status === 'done');
   };
 
-  /** Count words across all 5 states: unseen | weak | familiar | proficient | mastered */
   const getBookWordCounts = (book, dayFilter = 'ALL') => {
     let total = 0;
     let weak = 0;
@@ -289,6 +328,7 @@
 
   const filterBookWords = (book, sub, query, dayFilter = 'ALL') => {
     const q = (query || '').trim().toLowerCase();
+    const qHira = q ? Utils.toHiragana(Utils.romajiToHiragana(q, true)) : '';
     return book.words.filter(w => {
       if (dayFilter && dayFilter !== 'ALL' && w.day !== dayFilter) return false;
       if (sub === 'wrong' && Utils.normalizeWordStatus(book.wordStats[w.id]?.status) !== 'weak') return false;
@@ -296,6 +336,8 @@
       if (sub === 'memo' && !(book.memos[w.id] && book.memos[w.id].trim())) return false;
       if (!q) return true;
       return w.word.toLowerCase().includes(q)
+        || (w.reading || '').toLowerCase().includes(q)
+        || (qHira && Utils.toHiragana(w.reading || '').includes(qHira))
         || w.meaning.toLowerCase().includes(q)
         || (book.memos[w.id] || '').toLowerCase().includes(q);
     });
@@ -323,7 +365,44 @@
     return due;
   };
 
-  /** Record daily learning snapshot for 7-active-day AI diagnosis */
+  const getRecent7DaysPace = () => {
+    const dayLabels = ['일', '월', '화', '수', '목', '금', '토'];
+    const today = new Date();
+    const bars = [];
+    let maxVal = 1;
+    for (let i = 6; i >= 0; i--) {
+      const dt = new Date(today);
+      dt.setDate(today.getDate() - i);
+      const key = Utils.localDateKey(dt);
+      const cnt = Number(State.store.activityLog?.[key] || 0);
+      if (cnt > maxVal) maxVal = cnt;
+      bars.push({
+        key,
+        label: dayLabels[dt.getDay()],
+        count: cnt,
+        isToday: i === 0
+      });
+    }
+    bars.forEach(b => {
+      b.pct = b.count > 0 ? Math.max(14, Math.round((b.count / maxVal) * 100)) : 8;
+    });
+
+    let streak = 0;
+    for (let i = 0; i < 60; i++) {
+      const dt = new Date(today);
+      dt.setDate(today.getDate() - i);
+      const key = Utils.localDateKey(dt);
+      if ((State.store.activityLog?.[key] || 0) > 0) streak++;
+      else if (i > 0) break;
+    }
+
+    return {
+      bars,
+      todayCount: bars[bars.length - 1]?.count || 0,
+      streak
+    };
+  };
+
   const recordDailySnapshot = (book, { solvedDelta = 0, wrongDelta = 0 } = {}, dateKey = Utils.localDateKey()) => {
     if (!book) return;
     book.dailySnapshots = book.dailySnapshots || {};
@@ -355,14 +434,12 @@
       totalDays: book.dayOrder.length
     };
 
-    // Prune older than 60 snapshots
     const keys = Object.keys(book.dailySnapshots).sort();
     if (keys.length > 60) {
       keys.slice(0, keys.length - 60).forEach(k => delete book.dailySnapshots[k]);
     }
   };
 
-  /** Extract the most recent 7 active (grass-filled) days & metrics for AI diagnosis */
   const getRecentActive7DaysSummary = (book) => {
     const activeDates = Object.keys(State.store.activityLog || {})
       .filter(d => (State.store.activityLog[d] || 0) > 0)
@@ -386,7 +463,6 @@
       .filter(h => h.type === 'mock' && (!activeDates.length || activeDates.includes(h.date)))
       .slice(-7);
 
-    // Compute wrong-count change rate across active 7 days
     const withWeak = snaps.filter(x => x.weakCount != null);
     let wrongChangeRate = '데이터 부족';
     if (withWeak.length >= 2) {
@@ -416,12 +492,12 @@
       if (dirty === 0) {
         return { pillLabel: '자동 저장됨', pillClass: 'mint', dotClass: 'dot-mint', urgent: false, detail: '브라우저 자동 저장 활성화 (아직 JSON 백업 없음)' };
       }
-      return { pillLabel: '마지막 백업 없음', pillClass: 'amber', dotClass: 'dot-amber', urgent: true, detail: '브라우저 자동 저장 중 · JSON 백업을 권장합니다' };
+      return { pillLabel: '백업 없음', pillClass: 'amber', dotClass: 'dot-amber', urgent: true, detail: '브라우저 자동 저장 중 · JSON 백업을 권장합니다' };
     }
     const elapsed = Math.max(0, Utils.daysBetween(last));
     if (dirty === 0) {
       return {
-        pillLabel: elapsed === 0 ? '오늘 백업됨' : `백업 · ${elapsed}일 전`,
+        pillLabel: elapsed === 0 ? '오늘 백업됨' : `${elapsed}일 전`,
         pillClass: 'mint',
         dotClass: 'dot-mint',
         urgent: false,
@@ -430,7 +506,7 @@
     }
     if (elapsed >= 7) {
       return {
-        pillLabel: `백업 · ${elapsed}일 전`,
+        pillLabel: `${elapsed}일 전`,
         pillClass: 'amber',
         dotClass: 'dot-amber',
         urgent: true,
@@ -438,7 +514,7 @@
       };
     }
     return {
-      pillLabel: elapsed === 0 ? '백업 · 오늘' : `백업 · ${elapsed}일 전`,
+      pillLabel: elapsed === 0 ? '오늘' : `${elapsed}일 전`,
       pillClass: '',
       dotClass: 'dot-mint',
       urgent: false,
@@ -456,20 +532,26 @@
   App.State = State;
   App.Timers = Timers;
   App.Domain = {
+    createInitialCsvState,
     createInitialFocusState,
     getBook,
+    isJapaneseBook,
     getSelectedDay,
     hasValidExample,
     hasValidSentencePair,
+    hasKanjiReadingPair,
     getDayExampleStats,
     getDayExampleWords,
     hasQuizBlankCandidates,
+    hasQuizReadingCandidates,
+    getMatchReadingEligibleWords,
     getMockEligibleWords,
     getDayStatus,
     isRoundFullyCompleted,
     getBookWordCounts,
     filterBookWords,
     getDueReviewDays,
+    getRecent7DaysPace,
     recordDailySnapshot,
     getRecentActive7DaysSummary,
     getBackupStatus,

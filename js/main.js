@@ -3,8 +3,29 @@
 
   const App = (window.VocaApp = window.VocaApp || {});
   const { CFG, Icons, Utils, State, Timers, Domain, Storage, CSV, Gemini, Engine, Views, Modals } = App;
-  const { normDay, showToast, speak, isAccentSupported, getAccentLabel } = Utils;
-  const { getBook, getSelectedDay, getBookWordCounts } = Domain;
+  const {
+    showToast, speak, isAccentSupported, getAccentLabel,
+    isJapanesePurpose, romajiToHiragana
+  } = Utils;
+  const { getBook, getSelectedDay, getBookWordCounts, createInitialCsvState } = Domain;
+
+  /* =========================================================================
+     BRAND THEME CONTROLLER (5 Selectable Accents)
+     ========================================================================= */
+  const applyThemeAccent = (accentId) => {
+    const found = (CFG.BRAND_THEMES || []).find(t => t.id === accentId) || CFG.BRAND_THEMES[0];
+    if (!found) return;
+    if (typeof document !== 'undefined' && document.documentElement) {
+      document.documentElement.dataset.accent = found.id;
+    }
+    try {
+      const encodedHex = encodeURIComponent(found.hex);
+      const fav = document.querySelector('link[rel="icon"]');
+      if (fav) {
+        fav.href = `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='28' fill='${encodedHex}'/%3E%3Cpath d='M24 30L57.6 102H70.4L104 30H86.4L64 79.5L41.6 30H24Z' fill='%23FFFFFF'/%3E%3Ccircle cx='64' cy='30' r='10' fill='%23FFFFFF' opacity='0.6'/%3E%3C/svg%3E`;
+      }
+    } catch {}
+  };
 
   /* =========================================================================
      UI RENDER & PARTIAL DOM UPDATE CONTROLLER
@@ -20,6 +41,7 @@
     State.modal = null;
     State.wordEditor = null;
     State.exampleGenModal = null;
+    State.importPending = null;
     renderModal();
   };
 
@@ -62,6 +84,36 @@
     updateGrowthSegmentCounts();
   };
 
+  const syncMobileDayGridRow = () => {
+    const grid = document.getElementById('study-day-grid');
+    const toggleBtn = document.getElementById('btn-toggle-day-grid');
+    if (!grid) return;
+
+    const tiles = Array.from(grid.querySelectorAll('.day-tile'));
+    if (!tiles.length) return;
+
+    grid.classList.remove('mobile-collapsed');
+    tiles.forEach(t => t.classList.remove('day-row-active'));
+
+    const selected = grid.querySelector('.day-tile.selected') || tiles[0];
+    const selTop = selected.offsetTop;
+    const rowTops = [];
+
+    tiles.forEach(t => {
+      const top = t.offsetTop;
+      if (!rowTops.some(rt => Math.abs(rt - top) <= 4)) rowTops.push(top);
+      if (Math.abs(top - selTop) <= 4) t.classList.add('day-row-active');
+    });
+
+    const hasMultipleRows = rowTops.length > 1;
+    if (toggleBtn) {
+      toggleBtn.classList.toggle('hidden', !hasMultipleRows);
+    }
+    if (hasMultipleRows && State.dayGridCollapsed) {
+      grid.classList.add('mobile-collapsed');
+    }
+  };
+
   const render = () => {
     const app = document.getElementById('app');
     if (!app) return;
@@ -80,9 +132,9 @@
         <main class="container">${tabHtml}</main>
         <nav class="bottom-nav">
           <div class="bottom-nav-inner">
-            <button data-action="switch-tab" data-tab="study" class="mnav-btn ${State.activeTab === 'study' ? 'active' : ''}">${Icons.book(18)}<span>학습</span></button>
-            <button data-action="switch-tab" data-tab="practice" class="mnav-btn ${State.activeTab === 'practice' ? 'active' : ''}">${Icons.target(18)}<span>실전 훈련</span></button>
-            <button data-action="switch-tab" data-tab="growth" class="mnav-btn ${State.activeTab === 'growth' ? 'active' : ''}">${Icons.chart(18)}<span>리포트</span></button>
+            <button data-action="switch-tab" data-tab="study" class="mnav-btn ${State.activeTab === 'study' ? 'active' : ''}">${Icons.book(17)}<span>학습</span></button>
+            <button data-action="switch-tab" data-tab="practice" class="mnav-btn ${State.activeTab === 'practice' ? 'active' : ''}">${Icons.target(17)}<span>실전 훈련</span></button>
+            <button data-action="switch-tab" data-tab="growth" class="mnav-btn ${State.activeTab === 'growth' ? 'active' : ''}">${Icons.chart(17)}<span>리포트</span></button>
           </div>
         </nav>
       `;
@@ -91,14 +143,18 @@
     }
     renderModal();
 
-    const pop = document.getElementById('round-popover');
-    if (pop) {
-      const rect = pop.getBoundingClientRect();
-      if (rect.left < 12) pop.style.right = `${rect.left - 12}px`;
-    }
+    ['round-popover', 'settings-popover'].forEach(id => {
+      const pop = document.getElementById(id);
+      if (pop) {
+        const rect = pop.getBoundingClientRect();
+        if (rect.left < 12) pop.style.right = `${rect.left - 12}px`;
+      }
+    });
+
+    syncMobileDayGridRow();
   };
 
-  App.UI = { render, renderModal, closeModal, updateGrowthNotesList, updateGrowthSegmentCounts };
+  App.UI = { render, renderModal, closeModal, updateGrowthNotesList, updateGrowthSegmentCounts, applyThemeAccent };
 
   /* =========================================================================
      HELPERS: MEMO LIVE SYNC & GEMINI ERROR FORMATTER
@@ -146,15 +202,37 @@
   const STOP_PROP_ACTIONS = new Set([
     'toggle-deck-menu', 'open-rename-book', 'export-book-csv',
     'open-reset-book', 'open-delete-book', 'toggle-bookmark',
-    'speak-text', 'toggle-brand-menu', 'toggle-round-popover', 'toggle-mobile-menu'
+    'speak-text', 'toggle-brand-menu', 'toggle-round-popover',
+    'toggle-settings-popover', 'set-theme-accent', 'toggle-furigana'
   ]);
 
   const Actions = {
     'toggle-brand-menu'() {
       State.brandMenuOpen = !State.brandMenuOpen;
-      State.mobileMenuOpen = false;
+      State.settingsPopoverOpen = false;
+      State.roundPopoverOpen = false;
       State.deckMenuId = null;
       render();
+    },
+
+    'toggle-settings-popover'() {
+      State.settingsPopoverOpen = !State.settingsPopoverOpen;
+      State.brandMenuOpen = false;
+      State.roundPopoverOpen = false;
+      State.deckMenuId = null;
+      render();
+    },
+
+    'set-theme-accent'(btn) {
+      const themeId = btn.dataset.theme;
+      const found = (CFG.BRAND_THEMES || []).find(t => t.id === themeId);
+      if (!found) return;
+      State.store.settings = State.store.settings || {};
+      State.store.settings.themeAccent = found.id;
+      applyThemeAccent(found.id);
+      Storage.save(false);
+      render();
+      showToast(`브랜드 컬러: ${found.label}`);
     },
 
     'go-library'() {
@@ -163,7 +241,7 @@
       State.activeBookId = null;
       State.brandMenuOpen = false;
       State.roundPopoverOpen = false;
-      State.mobileMenuOpen = false;
+      State.settingsPopoverOpen = false;
       State.deckMenuId = null;
       render();
     },
@@ -175,9 +253,10 @@
       State.growthDayFilter = 'ALL';
       State.growthLimit = CFG.NOTES_PAGE_SIZE;
       State.chartExpanded = false;
+      State.matchMode = 'meaning';
       State.brandMenuOpen = false;
       State.roundPopoverOpen = false;
-      State.mobileMenuOpen = false;
+      State.settingsPopoverOpen = false;
       State.deckMenuId = null;
       render();
     },
@@ -185,6 +264,7 @@
     'toggle-deck-menu'(btn) {
       State.deckMenuId = State.deckMenuId === btn.dataset.bookId ? null : btn.dataset.bookId;
       State.brandMenuOpen = false;
+      State.settingsPopoverOpen = false;
       render();
     },
 
@@ -210,6 +290,7 @@
       if (!b) return;
       if (nm) b.name = nm;
       b.purpose = State.renamePurpose;
+      b.lang = isJapanesePurpose(b.purpose) ? 'ja' : 'en';
       Storage.save(true);
       closeModal();
       render();
@@ -230,9 +311,10 @@
       render();
     },
 
-    'confirm-reset-book'() {
+    async 'confirm-reset-book'() {
       const b = State.store.books.find(x => x.id === State.targetBookId);
       if (!b) return;
+      await Storage.createSnapshot(`'${b.name}' 초기화 전`, false);
       b.dayProgress = {};
       b.wordStats = {};
       b.dailySnapshots = {};
@@ -257,7 +339,9 @@
       render();
     },
 
-    'confirm-delete-book'() {
+    async 'confirm-delete-book'() {
+      const target = State.store.books.find(x => x.id === State.targetBookId);
+      await Storage.createSnapshot(`'${target?.name || '단어장'}' 삭제 전`, false);
       State.store.books = State.store.books.filter(x => x.id !== State.targetBookId);
       Storage.save(true);
       closeModal();
@@ -271,20 +355,14 @@
       Timers.flushMemoSave();
       State.activeTab = btn.dataset.tab;
       State.roundPopoverOpen = false;
-      State.mobileMenuOpen = false;
+      State.settingsPopoverOpen = false;
       render();
     },
 
     'toggle-round-popover'() {
       State.roundPopoverOpen = !State.roundPopoverOpen;
-      State.mobileMenuOpen = false;
-      render();
-    },
-
-    'toggle-mobile-menu'() {
-      State.mobileMenuOpen = !State.mobileMenuOpen;
+      State.settingsPopoverOpen = false;
       State.brandMenuOpen = false;
-      State.roundPopoverOpen = false;
       render();
     },
 
@@ -292,7 +370,7 @@
       const b = getBook();
       b.currentRound = Number(btn.dataset.round);
       State.roundPopoverOpen = false;
-      State.mobileMenuOpen = false;
+      State.settingsPopoverOpen = false;
       Storage.save(false);
       render();
       showToast(`${b.currentRound >= 3 ? '3회독+' : b.currentRound + '회독'} 모드로 전환했습니다`);
@@ -317,13 +395,18 @@
       Storage.save(false);
       render();
       showToast(`발음 억양: ${getAccentLabel(accent)}`);
-      speak('confirm', 1.0, accent);
+      speak('confirm', 1.0, accent, 'en');
     },
 
-    'select-day'(btn) {
-      Engine.selectDayWithExampleCheck(btn.dataset.day);
+    'toggle-furigana'() {
+      State.focus.showFurigana = !State.focus.showFurigana;
+      State.store.settings = State.store.settings || {};
+      State.store.settings.showFurigana = State.focus.showFurigana;
+      Storage.save(false);
+      render();
     },
 
+    'select-day'(btn) { Engine.selectDayWithExampleCheck(btn.dataset.day); },
     'open-fill-day-examples'(btn) { Engine.openFillDayExamplesModal(btn.dataset.day); },
     'confirm-fill-day-examples'() { Engine.fillDayExamplesWithAi(); },
     'dismiss-fill-day-examples'() { Engine.dismissExampleGenModal(); },
@@ -356,6 +439,11 @@
     'toggle-notes-collapse'() {
       State.notesCollapsed = !State.notesCollapsed;
       if (!State.notesCollapsed) State.growthLimit = CFG.NOTES_PAGE_SIZE;
+      render();
+    },
+
+    'toggle-day-grid'() {
+      State.dayGridCollapsed = !State.dayGridCollapsed;
       render();
     },
 
@@ -409,6 +497,7 @@
         customDay: '',
         isCustomDay: false,
         word: '',
+        reading: '',
         meaning: '',
         example: '',
         translation: '',
@@ -431,6 +520,7 @@
         customDay: '',
         isCustomDay: false,
         word: w.word,
+        reading: w.reading || '',
         meaning: w.meaning,
         example: w.example || '',
         translation: w.translation || '',
@@ -446,7 +536,9 @@
     'we-delete-cancel'() { if (State.wordEditor) { State.wordEditor.confirmDelete = false; renderModal(); } },
     'we-delete-confirm'() { if (State.wordEditor?.wordId) Engine.deleteWordFromBook(State.wordEditor.wordId); },
 
-    'speak-text'(btn) { speak(btn.dataset.text, Number(btn.dataset.rate || 1)); },
+    'speak-text'(btn) {
+      speak(btn.dataset.text, Number(btn.dataset.rate || 1), null, btn.dataset.lang || null);
+    },
 
     /* --- Focus View Actions --- */
     'exit-focus'() {
@@ -463,9 +555,7 @@
     'confirm-scan-to-quiz'() { Engine.startQuizFromScan(); },
     'confirm-scan-skip'() { Engine.startQuizFromScan(); },
 
-    'set-quiz-mode'(btn) {
-      Engine.switchQuizMode(btn.dataset.mode);
-    },
+    'set-quiz-mode'(btn) { Engine.switchQuizMode(btn.dataset.mode); },
 
     'quiz-choice'(btn) {
       const idx = Number(btn.dataset.idx);
@@ -494,12 +584,12 @@
 
     'match-tap'(btn) { Engine.handleMatchTap(btn.dataset.side, btn.dataset.wordId); },
 
-    /* --- Modals, Storage, API & CSV --- */
-    'open-modal'(btn) {
+    /* --- Modals, Storage, Time Machine, API & CSV/Excel --- */
+    async 'open-modal'(btn) {
       Timers.flushMemoSave();
       State.modal = btn.dataset.modal;
       State.brandMenuOpen = false;
-      State.mobileMenuOpen = false;
+      State.settingsPopoverOpen = false;
       State.roundPopoverOpen = false;
       if (State.modal === 'api') {
         State.apiModal = {
@@ -513,16 +603,9 @@
           canForceSave: false
         };
       } else if (State.modal === 'csv') {
-        State.csv = {
-          buffer: null,
-          rows: [],
-          encoding: 'utf-8',
-          filename: '',
-          name: '',
-          purpose: '토익',
-          hasHeader: true,
-          cols: { day: -1, word: 0, meaning: 1, example: -1, trans: -1 }
-        };
+        State.csv = createInitialCsvState();
+      } else if (State.modal === 'storage') {
+        await Storage.refreshSnapshotList();
       }
       render();
     },
@@ -532,7 +615,20 @@
     'fs-open'() { Storage.openLinkedFile(); },
     'fs-reconnect'() { Storage.reconnectSaved(); },
     'export-json'() { Storage.exportJson(); },
-    'download-sample-csv'() { Storage.downloadSampleCsv(); },
+    'share-json'() { Storage.shareJsonBackup(); },
+    'apply-import-merge'() { Storage.applyPendingImport('merge'); },
+    'apply-import-overwrite'() { Storage.applyPendingImport('overwrite'); },
+    'toggle-snapshots'() { State.snapshotsExpanded = !State.snapshotsExpanded; renderModal(); },
+    async 'create-snapshot-now'() {
+      const ok = await Storage.createSnapshot('수동 스냅샷', true);
+      State.snapshotsExpanded = true;
+      renderModal();
+      showToast(ok ? '현재 시점 타임머신 스냅샷을 저장했습니다' : '스냅샷 저장을 지원하지 않는 환경입니다');
+    },
+    'restore-snapshot'(btn) { Storage.restoreSnapshot(btn.dataset.snapId); },
+    'delete-snapshot'(btn) { Storage.deleteSnapshot(btn.dataset.snapId); },
+
+    'download-sample-template'(btn) { Storage.downloadSampleTemplate(btn.dataset.lang || 'en'); },
     'toggle-api-vis'() { State.apiModal.showKey = !State.apiModal.showKey; renderModal(); },
     'select-api-model'(btn) { State.apiModal.model = btn.dataset.model; renderModal(); },
 
@@ -724,47 +820,22 @@
 
     'csv-enc'(btn) { CSV.decode(btn.dataset.enc); },
     'csv-purpose'(btn) { State.csv.purpose = btn.dataset.val; renderModal(); },
+    'csv-toggle-skipped'() { State.csv.skippedOpen = !State.csv.skippedOpen; renderModal(); },
 
     'csv-save'() {
-      const cols = State.csv.cols || {};
-      const cDay = Number(document.getElementById('col-day')?.value ?? cols.day ?? -1);
-      const cWord = Number(document.getElementById('col-word')?.value ?? cols.word ?? 0);
-      const cMean = Number(document.getElementById('col-meaning')?.value ?? cols.meaning ?? 1);
-      const cEx = Number(document.getElementById('col-example')?.value ?? cols.example ?? -1);
-      const cTr = Number(document.getElementById('col-trans')?.value ?? cols.trans ?? -1);
       const name = (document.getElementById('csv-name')?.value ?? State.csv.name).trim() || '새 단어장';
-      const startRow = State.csv.hasHeader !== false ? 1 : 0;
+      const report = CSV.extractWordsWithReport(State.csv);
+      if (!report.words.length) return showToast('추출된 단어가 없습니다');
 
-      const words = [];
-      const dayOrder = [];
-      let idx = 0;
-      for (let i = startRow; i < State.csv.rows.length; i++) {
-        const r = State.csv.rows[i];
-        const word = (r[cWord] || '').trim();
-        const meaning = (r[cMean] || '').trim();
-        if (!word || !meaning) continue;
-        let day = cDay !== -1 ? (r[cDay] || '').trim() : `DAY ${Math.floor(idx / 30) + 1}`;
-        if (/^\d+$/.test(day)) day = `DAY ${day}`;
-        day = normDay(day);
-        if (!dayOrder.includes(day)) dayOrder.push(day);
-        words.push({
-          id: `w_${Date.now()}_${idx}`,
-          day,
-          word,
-          meaning,
-          example: cEx !== -1 ? (r[cEx] || '').trim() : '',
-          translation: cTr !== -1 ? (r[cTr] || '').trim() : ''
-        });
-        idx++;
-      }
-      if (!words.length) return showToast('추출된 단어가 없습니다');
+      const purpose = State.csv.purpose || '기타';
       State.store.books.unshift({
         id: `book_${Date.now()}`,
         name,
-        purpose: State.csv.purpose,
+        purpose,
+        lang: isJapanesePurpose(purpose) ? 'ja' : 'en',
         currentRound: 1,
         lastStudiedDay: null,
-        dayOrder,
+        dayOrder: report.dayOrder,
         dayProgress: {},
         wordStats: {},
         memos: {},
@@ -772,12 +843,12 @@
         dailySnapshots: {},
         lastAiReport: null,
         history: [],
-        words
+        words: report.words
       });
       Storage.save(true);
       closeModal();
       render();
-      showToast(`'${name}' 단어장이 추가되었습니다 (${words.length}단어)`);
+      showToast(`'${name}' 단어장이 추가되었습니다 (${report.words.length}단어)`);
     }
   };
 
@@ -805,8 +876,8 @@
           State.roundPopoverOpen = false;
           changed = true;
         }
-        if (State.mobileMenuOpen && !e.target.closest('#mobile-menu-popover')) {
-          State.mobileMenuOpen = false;
+        if (State.settingsPopoverOpen && !e.target.closest('#settings-popover')) {
+          State.settingsPopoverOpen = false;
           changed = true;
         }
         if (State.deckMenuId && !e.target.closest('.deck-menu-popover')) {
@@ -840,6 +911,22 @@
       } else if (t.id === 'csv-has-header' || t.dataset.action === 'csv-toggle-header') {
         State.csv.hasHeader = !!t.checked;
         State.csv.cols = CSV.detectCols(State.csv.rows, State.csv.hasHeader);
+        if (State.csv.isExcel && State.csv.sheetAsDay) State.csv.cols.day = 0;
+        CSV.refreshAssistFlags(false);
+        renderModal();
+      } else if (t.id === 'csv-sheet-select') {
+        State.csv.selectedSheet = t.value;
+        CSV.rebuildRows(true);
+        renderModal();
+      } else if (t.id === 'csv-sheet-as-day') {
+        State.csv.sheetAsDay = !!t.checked;
+        CSV.rebuildRows(true);
+        renderModal();
+      } else if (t.id === 'csv-fill-down') {
+        State.csv.fillDownDay = !!t.checked;
+        renderModal();
+      } else if (t.id === 'csv-split-kana') {
+        State.csv.splitKanaParen = !!t.checked;
         renderModal();
       } else if (t.dataset.action === 'toggle-skip-mastered') {
         State.store.settings = State.store.settings || {};
@@ -847,8 +934,10 @@
         Storage.save(false);
         showToast(t.checked ? '완전 정복 단어 스킵 ON' : '완전 정복 단어 스킵 OFF');
       } else if (t.dataset.csvCol) {
-        State.csv.cols = State.csv.cols || { day: -1, word: 0, meaning: 1, example: -1, trans: -1 };
+        State.csv.cols = State.csv.cols || { day: -1, word: 0, reading: -1, meaning: 1, example: -1, trans: -1 };
         State.csv.cols[t.dataset.csvCol] = Number(t.value);
+        CSV.refreshAssistFlags(false);
+        renderModal();
       } else if (t.id === 'growth-day-filter') {
         State.growthDayFilter = t.value;
         State.growthLimit = CFG.NOTES_PAGE_SIZE;
@@ -877,6 +966,14 @@
         State.growthLimit = CFG.NOTES_PAGE_SIZE;
         updateGrowthNotesList();
       } else if (t.id === 'quiz-typing-input') {
+        if (t.dataset.typingKind === 'typing_ja' && !e.isComposing) {
+          const converted = romajiToHiragana(t.value, false);
+          if (converted !== t.value) {
+            const pos = converted.length;
+            t.value = converted;
+            try { t.setSelectionRange(pos, pos); } catch {}
+          }
+        }
         State.focus.qTypedValue = t.value;
       } else if (t.id === 'api-key-input') {
         State.apiModal.draftKey = t.value;
@@ -910,10 +1007,10 @@
         }
         return closeModal();
       }
-      if (e.key === 'Escape' && (State.brandMenuOpen || State.roundPopoverOpen || State.mobileMenuOpen || State.deckMenuId)) {
+      if (e.key === 'Escape' && (State.brandMenuOpen || State.roundPopoverOpen || State.settingsPopoverOpen || State.deckMenuId)) {
         State.brandMenuOpen = false;
         State.roundPopoverOpen = false;
-        State.mobileMenuOpen = false;
+        State.settingsPopoverOpen = false;
         State.deckMenuId = null;
         return render();
       }
@@ -950,11 +1047,11 @@
       }
     });
 
-    /* Global CSV Drag & Drop */
+    /* Global Excel / CSV / JSON Drag & Drop */
     let dragCnt = 0;
     const overlay = document.getElementById('global-drop-overlay');
     if (overlay) {
-      overlay.innerHTML = `${Icons.upload(48)}<div style="font-size:22px; font-weight:800;">여기에 CSV 파일을 놓으세요</div><div style="font-size:14px; opacity:0.85;">자동 인코딩 감지 후 단어장 가져오기 창이 열립니다</div>`;
+      overlay.innerHTML = `${Icons.upload(48)}<div style="font-size:20px; font-weight:800;">여기에 엑셀(.xlsx) · CSV · JSON 파일을 놓으세요</div><div style="font-size:13.5px; opacity:0.85;">자동 서식 분석 후 가져오기 창이 열립니다</div>`;
     }
 
     window.addEventListener('dragenter', (e) => {
@@ -974,15 +1071,24 @@
       overlay?.classList.add('hidden');
       const file = e.dataTransfer?.files?.[0];
       if (!file) return;
-      if (file.name.toLowerCase().endsWith('.csv')) {
+      if (CSV.isSupportedImportFile(file.name)) {
+        State.csv = createInitialCsvState();
         State.modal = 'csv';
         renderModal();
         CSV.handleFile(file);
       } else if (file.name.toLowerCase().endsWith('.json')) {
         Storage.importJsonFile(file);
       } else {
-        showToast('CSV 단어장 또는 JSON 백업 파일만 지원합니다');
+        showToast('엑셀(.xlsx/.xls), CSV 단어장 또는 JSON 백업 파일만 지원합니다');
       }
+    });
+
+    let resizeTimer = null;
+    window.addEventListener('resize', () => {
+      if (resizeTimer) window.clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(() => {
+        if (State.view === 'book' && State.activeTab === 'study') syncMobileDayGridRow();
+      }, 100);
     });
 
     window.addEventListener('beforeunload', () => { Timers.flushMemoSave(); });
@@ -994,6 +1100,7 @@
   const init = async () => {
     bindEvents();
     State.store = await Storage.load();
+    applyThemeAccent(State.store.settings?.themeAccent || 'indigo');
     render();
   };
 

@@ -5,13 +5,16 @@
   const { CFG, Utils, State, Timers, Domain, Storage, Gemini } = App;
   const {
     normDay, localDateKey, shuffle, makeBlank, extractPosTag,
-    normTypingAnswer, checkKoreanMeaningInput, normalizeWordStatus, applyWordOutcome,
-    getRoundBankDifficulty, buildWordBankQuestion, getTimerVisual, getPurposeProfile,
+    normTypingAnswer, checkKoreanMeaningInput, checkJapaneseReadingInput,
+    toHiragana, hasKanji, isJapaneseBook, generateJlptReadingTraps,
+    normalizeWordStatus, applyWordOutcome, getRoundBankDifficulty,
+    buildWordBankQuestion, getTimerVisual, getPurposeProfile,
     showToast, speak
   } = Utils;
   const {
     createInitialFocusState, getBook, hasValidExample, hasValidSentencePair,
-    getDayExampleStats, getDayExampleWords, hasQuizBlankCandidates, getMockEligibleWords,
+    hasKanjiReadingPair, getDayExampleStats, getDayExampleWords,
+    hasQuizBlankCandidates, hasQuizReadingCandidates, getMockEligibleWords,
     getBookWordCounts, recordDailySnapshot, getRecentActive7DaysSummary, logActivity
   } = Domain;
 
@@ -20,6 +23,19 @@
      ========================================================================= */
   const resetFocus = (overrides = {}) => {
     Object.assign(State.focus, createInitialFocusState(), overrides);
+  };
+
+  const speakWord = (book, w, rate = 1.0) => {
+    if (!w) return;
+    const isJa = isJapaneseBook(book);
+    // For single Japanese words, reading ensures 100% accurate kanji pronunciation in ja-JP TTS
+    const txt = (isJa && w.reading && w.reading.trim()) ? w.reading.trim() : w.word;
+    speak(txt, rate, null, isJa ? 'ja' : 'en');
+  };
+
+  const speakSentence = (book, text, rate = 1.0) => {
+    if (!text) return;
+    speak(text, rate, null, isJapaneseBook(book) ? 'ja' : 'en');
   };
 
   const markDayInProgress = (book, day) => {
@@ -44,7 +60,7 @@
     }
     if (txt) {
       txt.textContent = `${vis.sec}s`;
-      txt.style.color = vis.urgent ? '#DC2626' : 'var(--text-1)';
+      txt.style.color = vis.urgent ? 'var(--danger)' : 'var(--text-1)';
     }
     if (wrap) wrap.classList.toggle('timer-urgent', vis.urgent);
     if (bar) {
@@ -64,11 +80,7 @@
     return fallbackMsg;
   };
 
-  /**
-   * 4-tier POS-matched distractor picker:
-   * Priority: 1) Same DAY + Same POS -> 2) Other DAY + Same POS -> 3) Same DAY -> 4) Other DAY
-   */
-  const pickDistractors = (book, targetWord, keyFn, count = 3) => {
+  const pickDistractors = (book, targetWord, keyFn, count = 3, filterFn = null) => {
     const targetKey = keyFn(targetWord);
     const targetPos = extractPosTag(targetWord.meaning);
     const used = new Set([targetKey]);
@@ -78,6 +90,7 @@
       for (const c of shuffle(candidates)) {
         if (picked.length >= count) break;
         if (c.id === targetWord.id) continue;
+        if (filterFn && !filterFn(c)) continue;
         const k = keyFn(c);
         if (!k || used.has(k)) continue;
         used.add(k);
@@ -97,25 +110,107 @@
     return picked;
   };
 
-  /** Choose adaptive question type aligned with word mastery & round difficulty */
-  const pickAdaptiveQuizType = (book, wordObj, baseType, round) => {
-    const st = normalizeWordStatus(book.wordStats[wordObj.id]?.status);
-    const canBlank = !!makeBlank(wordObj.example, wordObj.word);
+  const buildJpReadingChoices = (book, w) => {
+    const targetHira = toHiragana(w.reading || '');
+    const forbidden = new Set([targetHira]);
+    book.words.forEach(x => {
+      if (x.reading) forbidden.add(toHiragana(x.reading));
+    });
 
-    if (round >= 3) {
-      // Round 3+: high output difficulty (spelling / Korean typing / 1.2x LC / blank)
-      if (baseType === 'blank' && !canBlank) return 'typing_en';
-      return baseType;
+    // 1. JLPT Problem-1 style traps (long vowel / dakuten / sokuon), zero collision with real deck readings
+    const trapCount = book.words.length >= 6 ? 2 : 3;
+    const traps = generateJlptReadingTraps(w.reading, forbidden, trapCount);
+    const trapChoices = traps.map(t => ({ label: t, meaning: '유사 읽기 함정', ok: false }));
+
+    // 2. Fill remaining distractors with real readings from same/other DAY
+    const needReal = Math.max(0, 3 - trapChoices.length);
+    const usedReadings = new Set([targetHira, ...traps]);
+    const realOthers = needReal > 0
+      ? pickDistractors(
+        book,
+        w,
+        x => toHiragana(x.reading || ''),
+        needReal,
+        x => !!(x.reading && !usedReadings.has(toHiragana(x.reading)))
+      )
+      : [];
+    const realChoices = realOthers.map(o => ({
+      label: o.reading,
+      meaning: `${o.word} · ${o.meaning}`,
+      ok: false
+    }));
+
+    // 3. If deck still has fewer than 3 distractors, try extra trap variants
+    const combined = [...trapChoices, ...realChoices];
+    if (combined.length < 3) {
+      const extraForbidden = new Set([targetHira, ...combined.map(c => toHiragana(c.label))]);
+      const extraTraps = generateJlptReadingTraps(w.reading, extraForbidden, 3 - combined.length);
+      extraTraps.forEach(t => combined.push({ label: t, meaning: '유사 읽기 함정', ok: false }));
     }
+
+    return shuffle([
+      { label: w.reading, meaning: `${w.word} · ${w.meaning}`, ok: true },
+      ...combined.slice(0, 3)
+    ]);
+  };
+
+  const pickAdaptiveQuizType = (book, wordObj, baseType, round) => {
+    const isJa = isJapaneseBook(book);
+    const stat = book.wordStats[wordObj.id];
+    const st = normalizeWordStatus(stat?.status);
+    const streak = Number(stat?.streak || 0);
+    const canBlank = !!makeBlank(wordObj.example, wordObj.word, wordObj.reading);
+    const canKanjiRead = hasKanjiReadingPair(wordObj);
+
+    // Level 1: Unseen or weak words ALWAYS start with the easiest type (meaning choice)
+    if (st === 'unseen' || st === 'weak') {
+      return 'meaning';
+    }
+
+    if (isJa) {
+      // Level 2 -> 3: meaning -> jp_reading (or lc for pure kana) -> jp_kanji / blank
+      if (st === 'familiar') {
+        if (streak <= 1 && round < 3) {
+          return canKanjiRead ? 'jp_reading' : 'lc';
+        }
+        if (baseType === 'blank' && canBlank) return 'blank';
+        if (canKanjiRead) return 'jp_kanji';
+        return canBlank ? 'blank' : 'typing_ko';
+      }
+      // Level 3 -> 4: proficient -> blank / jp_kanji / typing_ko / typing_ja
+      if (st === 'proficient') {
+        if (streak <= 3 && round < 3) {
+          if (baseType === 'blank' && canBlank) return 'blank';
+          if (baseType === 'jp_kanji' && canKanjiRead) return 'jp_kanji';
+          return (canKanjiRead && baseType === 'typing_ja') ? 'typing_ja' : 'typing_ko';
+        }
+        return canKanjiRead
+          ? (baseType === 'typing_ko' ? 'typing_ko' : 'typing_ja')
+          : 'typing_ko';
+      }
+      // Level 4: mastered -> highest recall output
+      if (baseType === 'blank' && canBlank) return 'blank';
+      return canKanjiRead ? 'typing_ja' : 'typing_ko';
+    }
+
+    // English progressive ladder: meaning -> lc -> blank -> typing_ko / typing_en
+    if (st === 'familiar') {
+      if (streak <= 1 && round < 3) {
+        return 'lc';
+      }
+      return canBlank ? 'blank' : 'typing_ko';
+    }
+
     if (st === 'proficient') {
-      // Proficient words get upper-tier recall so they can earn Mastered on a subsequent day
-      if (canBlank && baseType === 'meaning') return 'blank';
-      if (baseType === 'meaning') return 'typing_ko';
+      if (streak <= 3 && round < 3) {
+        if (baseType === 'blank' && canBlank) return 'blank';
+        return baseType === 'typing_en' ? 'typing_en' : 'typing_ko';
+      }
+      return baseType === 'typing_ko' ? 'typing_ko' : 'typing_en';
     }
-    if (round === 1 && (st === 'unseen' || st === 'weak')) {
-      if (baseType === 'typing_en') return 'typing_ko';
-    }
-    return baseType;
+
+    if (baseType === 'blank' && canBlank) return 'blank';
+    return baseType === 'typing_ko' ? 'typing_ko' : 'typing_en';
   };
 
   const buildQuizSets = (book, words, round, includeZeroSet) => {
@@ -124,7 +219,6 @@
     const pattern = profile.quizPatterns[rKey] || ['meaning', 'lc', 'blank', 'typing_ko'];
     const sets = [];
 
-    // Round 2+: optionally skip already Mastered words for fast review
     let targetWords = [...words];
     if (round >= 2 && State.store.settings?.skipMastered !== false) {
       const nonMastered = targetWords.filter(w => normalizeWordStatus(book.wordStats[w.id]?.status) !== 'mastered');
@@ -139,9 +233,10 @@
       if (prevWeak.length) {
         sets.push({
           title: '0세트 (취약 오답)',
+          isZeroSet: true,
           items: shuffle(prevWeak).slice(0, 8).map((w, idx) => ({
             wordObj: w,
-            type: round >= 2 ? pattern[idx % pattern.length] : 'meaning'
+            type: pickAdaptiveQuizType(book, w, round >= 2 ? pattern[idx % pattern.length] : 'meaning', round)
           }))
         });
       }
@@ -186,7 +281,7 @@
   };
 
   const openFillDayExamplesModal = (dayStr) => {
-    if (!Gemini.isConnected()) return showToast('먼저 상단에서 Gemini API를 연동해 주세요');
+    if (!Gemini.isConnected()) return showToast('먼저 우측 상단 설정에서 Gemini API를 연동해 주세요');
     const book = getBook();
     if (!book) return;
     const day = normDay(dayStr);
@@ -214,9 +309,8 @@
     App.UI.render();
   };
 
-  /** Batch-generate category-tailored English examples + Korean translations for missing words in a DAY */
   const fillDayExamplesWithAi = async () => {
-    if (!Gemini.isConnected()) return showToast('먼저 상단에서 Gemini API를 연동해 주세요');
+    if (!Gemini.isConnected()) return showToast('먼저 우측 상단 설정에서 Gemini API를 연동해 주세요');
     const book = getBook();
     const eg = State.exampleGenModal;
     if (!book || !eg?.day || eg.loading) return;
@@ -233,6 +327,7 @@
     const reqToken = ++State.reqSeq.exampleGen;
     eg.loading = true;
     eg.errorText = '';
+    const isJa = isJapaneseBook(book);
     const profile = getPurposeProfile(book.purpose);
     const BATCH_SIZE = 15;
     let filledCount = 0;
@@ -244,19 +339,44 @@
         eg.progressText = `예문 생성 중... (${Math.min(i + batch.length, targets.length)} / ${targets.length}단어)`;
         App.UI.renderModal();
 
-        const wordLines = batch.map(w => `- ${w.word} (${w.meaning})`).join('\n');
-        const prompt = [
-          `너는 [${book.purpose || '영어'}] 공식 시험 전문 출제위원이야.`,
-          `문체 기준: ${profile.exampleStyle}`,
-          `아래 단어 목록에 대해 각 단어당 자연스러운 영어 예문 1개와 자연스러운 한국어 직역 해석 1개를 JSON으로 생성해 줘.`,
-          `규칙:`,
-          `1. word 필드는 입력된 영단어 원형을 정확히 그대로 적을 것.`,
-          `2. example에는 반드시 해당 영단어(또는 자연스러운 굴절형)가 포함될 것.`,
-          `3. translation은 5~8어절 내외의 깔끔한 자연 한국어 문장으로 작성할 것 (이모지 금지).`,
-          ``,
-          `단어 목록:`,
-          wordLines
-        ].join('\n');
+        const wordLines = batch.map(w => isJa
+          ? `- ${w.word}${w.reading ? ` [${w.reading}]` : ''} (${w.meaning})`
+          : `- ${w.word} (${w.meaning})`
+        ).join('\n');
+
+        const prompt = isJa
+          ? [
+            `너는 [${book.purpose || 'JLPT'}] 일본어 공식 시험 전문 출제위원이야.`,
+            `문체 기준: ${profile.exampleStyle}`,
+            `아래 일본어 단어 목록에 대해 각 단어당 자연스러운 일본어 예문 1개, 자연스러운 한국어 해석 1개, 그리고 히라가나 읽기(reading)를 JSON으로 생성해 줘.`,
+            `규칙:`,
+            `1. word 필드는 입력된 일본어 단어 표기를 정확히 그대로 적을 것.`,
+            `2. reading 필드는 해당 단어의 정확한 히라가나(외래어는 가타카나) 읽기를 적을 것.`,
+            `3. example에는 반드시 해당 단어(또는 자연스러운 활용형)가 포함되며, 괄호 후리가나는 넣지 말 것.`,
+            `4. translation은 5~8어절 내외의 자연스러운 한국어 문장으로 작성할 것 (이모지 금지).`,
+            ``,
+            `단어 목록:`,
+            wordLines
+          ].join('\n')
+          : [
+            `너는 [${book.purpose || '영어'}] 공식 시험 전문 출제위원이야.`,
+            `문체 기준: ${profile.exampleStyle}`,
+            `아래 단어 목록에 대해 각 단어당 자연스러운 영어 예문 1개와 자연스러운 한국어 직역 해석 1개를 JSON으로 생성해 줘.`,
+            `규칙:`,
+            `1. word 필드는 입력된 영단어 원형을 정확히 그대로 적을 것.`,
+            `2. example에는 반드시 해당 영단어(또는 자연스러운 굴절형)가 포함될 것.`,
+            `3. translation은 5~8어절 내외의 깔끔한 자연 한국어 문장으로 작성할 것 (이모지 금지).`,
+            ``,
+            `단어 목록:`,
+            wordLines
+          ].join('\n');
+
+        const itemProps = {
+          word: { type: 'STRING' },
+          example: { type: 'STRING' },
+          translation: { type: 'STRING' }
+        };
+        if (isJa) itemProps.reading = { type: 'STRING' };
 
         const schema = {
           type: 'OBJECT',
@@ -265,12 +385,8 @@
               type: 'ARRAY',
               items: {
                 type: 'OBJECT',
-                properties: {
-                  word: { type: 'STRING' },
-                  example: { type: 'STRING' },
-                  translation: { type: 'STRING' }
-                },
-                required: ['word', 'example', 'translation']
+                properties: itemProps,
+                required: isJa ? ['word', 'reading', 'example', 'translation'] : ['word', 'example', 'translation']
               }
             }
           },
@@ -286,6 +402,7 @@
           const k = String(item?.word || '').trim().toLowerCase();
           if (k && item.example && item.translation) {
             mapByWord.set(k, {
+              reading: String(item.reading || '').trim(),
               example: String(item.example).trim(),
               translation: String(item.translation).trim()
             });
@@ -294,12 +411,14 @@
 
         let batchSaved = 0;
         batch.forEach((w, idx) => {
-          // Never overwrite existing example+translation
           if (hasValidSentencePair(w)) return;
           const hit = mapByWord.get(w.word.trim().toLowerCase()) || list[idx];
           if (hit?.example && hit?.translation) {
             if (!hasValidExample(w)) w.example = String(hit.example).trim();
             if (!w.translation || !w.translation.trim()) w.translation = String(hit.translation).trim();
+            if (isJa && (!w.reading || !w.reading.trim()) && hit.reading) {
+              w.reading = String(hit.reading).trim();
+            }
             filledCount++;
             batchSaved++;
           }
@@ -325,6 +444,10 @@
   /* =========================================================================
      LAUNCHERS (DAY / WRONG / BOOKMARK / AI FOCUS / MOCK)
      ========================================================================= */
+  const defaultFuriganaForRound = (round) => (
+    round >= 2 ? false : (State.store.settings?.showFurigana !== false)
+  );
+
   const launchDayStep = (dayStr, step) => {
     Timers.clearAll();
     const book = getBook();
@@ -345,6 +468,7 @@
       mode: 'day',
       day,
       step,
+      showFurigana: defaultFuriganaForRound(round),
       scanItems: [...words],
       quizSets: sets,
       startTime: Date.now()
@@ -354,12 +478,12 @@
     State.modal = null;
     State.brandMenuOpen = false;
     State.roundPopoverOpen = false;
-    State.mobileMenuOpen = false;
+    State.settingsPopoverOpen = false;
 
     if (step === 'scan') {
       App.UI.render();
       const w = State.focus.scanItems[0];
-      if (w) speak(w.word, round >= 3 ? 1.2 : 1.0);
+      if (w) speakWord(book, w, round >= 3 ? 1.2 : 1.0);
     } else if (step === 'quiz') {
       prepareQuizQuestion(false);
     } else if (step === 'sentence') {
@@ -371,16 +495,20 @@
     Timers.clearAll();
     const book = getBook();
     if (!words.length) return showToast(emptyMsg);
+    const round = book.currentRound || 1;
 
     resetFocus({
       mode,
       day: title,
       step: 'quiz',
-      quizSets: buildQuizSets(book, shuffle(words), book.currentRound || 1, false),
+      showFurigana: defaultFuriganaForRound(round),
+      quizSets: buildQuizSets(book, shuffle(words), round, false),
       startTime: Date.now()
     });
     State.view = 'focus';
     State.modal = null;
+    State.roundPopoverOpen = false;
+    State.settingsPopoverOpen = false;
     prepareQuizQuestion(false);
   };
 
@@ -409,12 +537,6 @@
     launchQuizPool('aiFocus', 'AI 집중 단어 복습', matched, '복습할 집중 단어가 없습니다');
   };
 
-  /**
-   * Mock Exam (3 Authentic Sentence Modes Only):
-   * 1) sentence_bank (문장 훈련 — 어절 조립 · 25s)
-   * 2) sentence_lc_bank (문장 듣기 — 문장 숨김 어절 조립 · 30s)
-   * 3) blank (문장 빈칸 · 15s)
-   */
   const launchMockExam = () => {
     Timers.clearAll();
     const book = getBook();
@@ -432,6 +554,7 @@
       mode: 'mock',
       day: '전 범위 통합 모의고사',
       step: 'quiz',
+      showFurigana: false,
       quizSets: [{
         title: '모의고사',
         items: selected.map((w, i) => ({ wordObj: w, type: mockPattern[i % mockPattern.length] }))
@@ -440,11 +563,13 @@
     });
     State.view = 'focus';
     State.modal = null;
+    State.roundPopoverOpen = false;
+    State.settingsPopoverOpen = false;
     prepareQuizQuestion(false);
   };
 
   /* =========================================================================
-     STEP 1: WORD BROWSE (단어 보기) + PURE UNDO STACK (No Mastery Inflation)
+     STEP 1: WORD BROWSE (단어 보기) + PURE UNDO STACK
      ========================================================================= */
   const advanceScanWord = () => {
     Timers.flushMemoSave();
@@ -466,7 +591,7 @@
       f.scanRevealed = false;
       f.scanLastDone = false;
       App.UI.render();
-      speak(f.scanItems[f.scanIdx].word, (book.currentRound || 1) >= 3 ? 1.2 : 1.0);
+      speakWord(book, f.scanItems[f.scanIdx], (book.currentRound || 1) >= 3 ? 1.2 : 1.0);
     } else {
       f.scanLastDone = true;
       State.modal = 'confirmScanComplete';
@@ -497,7 +622,7 @@
 
     App.UI.render();
     const curWord = f.scanItems[f.scanIdx];
-    if (curWord) speak(curWord.word, (book.currentRound || 1) >= 3 ? 1.2 : 1.0);
+    if (curWord) speakWord(book, curWord, (book.currentRound || 1) >= 3 ? 1.2 : 1.0);
     showToast('직전 단어로 되돌렸습니다');
   };
 
@@ -515,7 +640,7 @@
   };
 
   /* =========================================================================
-     STEP 2: DAY QUIZ & 3-TYPE MOCK EXAM ENGINE
+     STEP 2: DAY QUIZ (ENGLISH + JLPT) & 3-TYPE MOCK EXAM ENGINE
      ========================================================================= */
   const switchQuizMode = (mode) => {
     const f = State.focus;
@@ -528,11 +653,11 @@
       const curSet = f.quizSets[f.setIdx];
       if (curSet && !f.qAnswered) {
         const curItem = curSet.items[f.qIdx];
-        if (curItem && !makeBlank(curItem.wordObj?.example, curItem.wordObj?.word)) {
+        if (curItem && !makeBlank(curItem.wordObj?.example, curItem.wordObj?.word, curItem.wordObj?.reading)) {
           let swapIdx = -1;
           for (let i = f.qIdx + 1; i < curSet.items.length; i++) {
             const cand = curSet.items[i];
-            if (makeBlank(cand.wordObj?.example, cand.wordObj?.word)) {
+            if (makeBlank(cand.wordObj?.example, cand.wordObj?.word, cand.wordObj?.reading)) {
               swapIdx = i;
               break;
             }
@@ -543,6 +668,25 @@
             curSet.items[swapIdx] = tmp;
           } else {
             return showToast('남은 문항 중 예문이 있는 단어가 없습니다');
+          }
+        }
+      }
+    } else if (mode === 'jp_reading') {
+      if (!hasQuizReadingCandidates(f)) {
+        return showToast('이 세트에 한자와 읽기가 등록된 단어가 없습니다');
+      }
+      const curSet = f.quizSets[f.setIdx];
+      if (curSet && !f.qAnswered) {
+        const curItem = curSet.items[f.qIdx];
+        if (curItem && !hasKanjiReadingPair(curItem.wordObj)) {
+          let swapIdx = -1;
+          for (let i = f.qIdx + 1; i < curSet.items.length; i++) {
+            if (hasKanjiReadingPair(curSet.items[i].wordObj)) { swapIdx = i; break; }
+          }
+          if (swapIdx !== -1) {
+            const tmp = curSet.items[f.qIdx];
+            curSet.items[f.qIdx] = curSet.items[swapIdx];
+            curSet.items[swapIdx] = tmp;
           }
         }
       }
@@ -583,22 +727,39 @@
     f.quizFrozenRemainMs = 0;
 
     const book = getBook();
+    const isJa = isJapaneseBook(book);
     const round = book.currentRound || 1;
     const item = curSet.items[f.qIdx];
     const w = item.wordObj;
+    const canKanjiRead = hasKanjiReadingPair(w);
 
     let type = (f.mode !== 'mock' && f.quizMode !== 'auto') ? f.quizMode : item.type;
     if (type === 'typing') {
-      // Alternate English spelling and Korean meaning typing when user picks '직접 입력'
-      type = (f.qIdx % 2 === 0) ? 'typing_en' : 'typing_ko';
+      if (isJa) {
+        type = (canKanjiRead && f.qIdx % 2 === 0) ? 'typing_ja' : 'typing_ko';
+      } else {
+        type = (f.qIdx % 2 === 0) ? 'typing_en' : 'typing_ko';
+      }
     }
 
     let blankSentence = null;
     let blankFallbackNotice = false;
+    let readingFallbackNotice = false;
     let bank = null;
 
+    if (isJa) {
+      if ((type === 'jp_reading' || type === 'jp_kanji') && !canKanjiRead) {
+        type = 'meaning';
+        readingFallbackNotice = (f.quizMode === 'jp_reading');
+      } else if (type === 'typing_ja' && !canKanjiRead) {
+        type = 'typing_ko';
+      } else if (type === 'typing_en') {
+        type = canKanjiRead ? 'typing_ja' : 'typing_ko';
+      }
+    }
+
     if (type === 'blank') {
-      blankSentence = makeBlank(w.example, w.word);
+      blankSentence = makeBlank(w.example, w.word, w.reading);
       if (!blankSentence) {
         if (f.mode === 'mock' && hasValidSentencePair(w)) {
           type = 'sentence_bank';
@@ -612,22 +773,31 @@
     if (type === 'sentence_bank' || type === 'sentence_lc_bank') {
       const diff = getRoundBankDifficulty(round);
       bank = buildWordBankQuestion(w, book.words, diff);
-      if (!bank) {
-        type = 'meaning';
-      }
+      if (!bank) type = 'meaning';
     }
 
-    if (type === 'blank') {
+    if (type === 'jp_reading') {
+      item.choices = buildJpReadingChoices(book, w);
+    } else if (type === 'jp_kanji') {
+      const kanjiOthers = pickDistractors(book, w, x => String(x.word || '').trim(), 3, x => hasKanji(x.word));
+      const filledOthers = kanjiOthers.length < 3
+        ? [...kanjiOthers, ...pickDistractors(book, w, x => String(x.word || '').trim(), 3 - kanjiOthers.length, x => !kanjiOthers.some(k => k.id === x.id))]
+        : kanjiOthers;
+      item.choices = shuffle([
+        { label: w.word, meaning: `${w.reading ? w.reading + ' · ' : ''}${w.meaning}`, ok: true },
+        ...filledOthers.map(o => ({ label: o.word, meaning: `${o.reading ? o.reading + ' · ' : ''}${o.meaning}`, ok: false }))
+      ]);
+    } else if (type === 'blank') {
       const others = pickDistractors(book, w, x => String(x.word || '').trim().toLowerCase(), 3);
       item.choices = shuffle([
-        { label: w.word, meaning: w.meaning, ok: true },
-        ...others.map(o => ({ label: o.word, meaning: o.meaning, ok: false }))
+        { label: w.word, meaning: `${isJa && w.reading ? w.reading + ' · ' : ''}${w.meaning}`, ok: true },
+        ...others.map(o => ({ label: o.word, meaning: `${isJa && o.reading ? o.reading + ' · ' : ''}${o.meaning}`, ok: false }))
       ]);
     } else if (type === 'meaning' || type === 'lc') {
       const others = pickDistractors(book, w, x => String(x.meaning || '').trim(), 3);
       item.choices = shuffle([
-        { label: w.meaning, meaning: oSafe(w.word), ok: true },
-        ...others.map(o => ({ label: o.meaning, meaning: oSafe(o.word), ok: false }))
+        { label: w.meaning, meaning: String(w.word || ''), ok: true },
+        ...others.map(o => ({ label: o.meaning, meaning: String(o.word || ''), ok: false }))
       ]);
     } else {
       item.choices = [];
@@ -636,6 +806,7 @@
     item.activeType = type;
     item.blankSentence = blankSentence;
     item.blankFallbackNotice = blankFallbackNotice;
+    item.readingFallbackNotice = readingFallbackNotice;
     item.bank = bank;
 
     const totalSec = getQuizTimerSec(f.mode, type, round);
@@ -650,10 +821,10 @@
     App.UI.render();
 
     const rate = round >= 3 ? 1.2 : 1.0;
-    if (type === 'lc' || type === 'meaning') speak(w.word, rate);
-    else if (type === 'sentence_lc_bank') speak(w.example, rate);
+    if (type === 'lc' || type === 'meaning') speakWord(book, w, rate);
+    else if (type === 'sentence_lc_bank') speakSentence(book, w.example, rate);
 
-    if (type === 'typing_en' || type === 'typing_ko') {
+    if (type === 'typing_en' || type === 'typing_ko' || type === 'typing_ja') {
       Timers.setTimeout(() => document.getElementById('quiz-typing-input')?.focus(), 40);
     }
 
@@ -673,8 +844,6 @@
     }
   };
 
-  function oSafe(v) { return String(v || ''); }
-
   const submitTypingAnswer = (rawVal) => {
     const f = State.focus;
     if (f.qAnswered) return;
@@ -684,14 +853,18 @@
     const val = String(rawVal || '').trim();
     f.qTypedValue = val;
     const w = item.wordObj;
-    const ok = item.activeType === 'typing_ko'
-      ? checkKoreanMeaningInput(val, w.meaning)
-      : (normTypingAnswer(val) === normTypingAnswer(w.word));
+    let ok = false;
+    if (item.activeType === 'typing_ko') {
+      ok = checkKoreanMeaningInput(val, w.meaning);
+    } else if (item.activeType === 'typing_ja') {
+      ok = checkJapaneseReadingInput(val, w.reading || w.word);
+    } else {
+      ok = (normTypingAnswer(val) === normTypingAnswer(w.word));
+    }
 
     resolveQuizAnswer(ok, -1, false);
   };
 
-  /* Word Bank controls inside Mock Exam (sentence_bank / sentence_lc_bank) */
   const tapQuizBankChip = (chipId) => {
     const f = State.focus;
     if (f.qAnswered) return;
@@ -744,15 +917,16 @@
 
     const book = getBook();
     const round = book.currentRound || 1;
-    const item = f.quizSets[f.setIdx].items[f.qIdx];
+    const curSet = f.quizSets[f.setIdx];
+    const isZeroSet = !!curSet?.isZeroSet;
+    const item = curSet.items[f.qIdx];
     item.chosenIdx = chosenIdx;
     const w = item.wordObj;
     const activeType = item.activeType || item.type || 'meaning';
 
-    // Record DAY as 'inprogress' only when at least 1 real question is answered
+    if (!isZeroSet) f.dayTotalAnswered++;
     if (f.mode === 'day') markDayInProgress(book, f.day);
 
-    // Save pre-outcome snapshot for Korean typing self-override
     f.qPrevStatSnapshot = book.wordStats[w.id] ? { ...book.wordStats[w.id] } : null;
     f.qOverrideUsed = false;
 
@@ -768,6 +942,7 @@
 
     if (ok) {
       f.totalCorrect++;
+      if (!isZeroSet) f.dayTotalCorrect++;
       if (outcome.graduated) f.graduatedCount++;
     } else {
       f.wrongItems.push(w);
@@ -791,13 +966,12 @@
     };
     Storage.save(true);
 
-    // Round 2 & 3+: fast Auto-Advance on CORRECT answers (Wrong answers always pause on feedback sheet)
     const shouldAutoAdvance = ok && round >= 2;
     f.qAutoAdvancing = shouldAutoAdvance;
     App.UI.render();
 
     if (shouldAutoAdvance) {
-      const delayMs = activeType === 'blank' ? 1100 : (round >= 3 ? 480 : 680);
+      const delayMs = (activeType === 'blank' || activeType === 'jp_kanji') ? 1100 : (round >= 3 ? 480 : 680);
       Timers.setTimeout(() => {
         if (State.view === 'focus' && State.focus.step === 'quiz' && State.focus.qAnswered && State.focus.qAutoAdvancing) {
           advanceQuizNext();
@@ -806,7 +980,6 @@
     }
   };
 
-  /** Allow user to override Korean direct-typing synonym mismatch as Correct */
   const overrideTypingAsCorrect = () => {
     const f = State.focus;
     if (!f.qAnswered || !f.qFeedback?.canOverride || f.qOverrideUsed) return;
@@ -826,11 +999,11 @@
     };
 
     f.totalCorrect++;
+    if (!f.quizSets[f.setIdx]?.isZeroSet) f.dayTotalCorrect++;
     if (outcome.graduated) f.graduatedCount++;
     const wIdx = f.wrongItems.findIndex(x => x.id === w.id);
     if (wIdx !== -1) f.wrongItems.splice(wIdx, 1);
 
-    // Remove appended 1st-round retry if it was just enqueued for this item
     const curItems = f.quizSets[f.setIdx].items;
     const lastIt = curItems[curItems.length - 1];
     if (lastIt && lastIt.isRetry && lastIt.wordObj.id === w.id) {
@@ -895,7 +1068,6 @@
 
   /* =========================================================================
      STEP 3: SENTENCE TRAINING — DUOLINGO-STYLE WORD BANK
-     Difficulty tied to round: Round 1 = 쉬움(3~4), Round 2 = 보통(5~6), Round 3+ = 어려움(7~8)
      ========================================================================= */
   const loadStep3Sentences = () => {
     const book = getBook();
@@ -915,6 +1087,7 @@
       sentence: w.example.trim(),
       translation: w.translation.trim(),
       targetWord: w.word,
+      targetReading: w.reading || '',
       targetMeaning: w.meaning,
       wordId: w.id,
       bank: buildWordBankQuestion(w, book.words, diff)
@@ -1001,10 +1174,9 @@
 
   /* =========================================================================
      AI RECENT 7-ACTIVE-DAY QUANTITATIVE COACH DIAGNOSIS
-     Analyzes ONLY: dayProgress, wordStats, mock history, DAY progress %, wrong change rate
      ========================================================================= */
   const runAiCoachDiagnosis = async () => {
-    if (!Gemini.isConnected()) return showToast('먼저 상단에서 Gemini API를 연동해 주세요');
+    if (!Gemini.isConnected()) return showToast('먼저 우측 상단 설정에서 Gemini API를 연동해 주세요');
     if (State.aiReportLoading) return;
 
     Timers.flushMemoSave();
@@ -1015,6 +1187,7 @@
     State.aiReportLoading = true;
     App.UI.render();
 
+    const isJa = isJapaneseBook(book);
     const profile = getPurposeProfile(book.purpose);
     const counts = getBookWordCounts(book);
     const recent7 = getRecentActive7DaysSummary(book);
@@ -1031,11 +1204,11 @@
       .filter(w => normalizeWordStatus(book.wordStats[w.id]?.status) === 'weak')
       .sort((a, z) => (book.wordStats[z.id]?.wrongCount || 0) - (book.wordStats[a.id]?.wrongCount || 0))
       .slice(0, 10)
-      .map(w => `${w.word}(${w.meaning}, 오답${book.wordStats[w.id].wrongCount}회)`)
+      .map(w => `${w.word}${w.reading ? `[${w.reading}]` : ''}(${w.meaning}, 오답${book.wordStats[w.id].wrongCount}회)`)
       .join(', ') || '없음';
 
     const prompt = [
-      `영어 어휘 데이터 분석 코치로서 이모지 없이 간결한 한국어 JSON 진단.`,
+      `${isJa ? 'JLPT 일본어' : '영어'} 어휘 데이터 분석 코치로서 이모지 없이 간결한 한국어 JSON 진단.`,
       `코칭 방향: ${profile.coachDirective}`,
       `분석 범위: 최근 잔디가 칠해진 최대 7일 기준 정량 지표`,
       `- 단어장: ${book.name} (${book.purpose || '기타'}, ${book.currentRound}회독)`,
@@ -1045,7 +1218,7 @@
       `- 최근 활성 7일 일자별 추이: ${dailyLines}`,
       `- 최근 활성 7일 모의고사 추이: ${mockLines}`,
       `- 현재 최다 취약 단어: ${topWeak}`,
-      `반환 JSON 항목: summary(최근 7일 수치 변화 중심 2문장), routine(구체적 실행 루틴 3~4개), focusWords(최대 5개 {word,tip}, word는 단어장 영단어 원형만 표기).`
+      `반환 JSON 항목: summary(최근 7일 수치 변화 중심 2문장), routine(구체적 실행 루틴 3~4개), focusWords(최대 5개 {word,tip}, word는 단어장 표제어 원형만 표기).`
     ].join('\n');
 
     try {
@@ -1102,7 +1275,7 @@
   };
 
   /* =========================================================================
-     INDIVIDUAL WORD ADD / EDIT / DELETE
+     INDIVIDUAL WORD ADD / EDIT / DELETE (ENGLISH + JAPANESE READING)
      ========================================================================= */
   const saveWordEditor = () => {
     const ed = State.wordEditor;
@@ -1110,8 +1283,9 @@
     if (!ed || !book) return;
 
     const word = (ed.word || '').trim();
+    const reading = (ed.reading || '').trim();
     const meaning = (ed.meaning || '').trim();
-    if (!word || !meaning) return showToast('영단어와 뜻은 필수 입력입니다');
+    if (!word || !meaning) return showToast('단어와 뜻은 필수 입력입니다');
 
     let targetDay = ed.isCustomDay ? (ed.customDay || '').trim() : (ed.day || '').trim();
     if (/^\d+$/.test(targetDay)) targetDay = `DAY ${targetDay}`;
@@ -1125,7 +1299,7 @@
 
     if (ed.mode === 'add') {
       const newId = `w_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
-      book.words.push({ id: newId, day: targetDay, word, meaning, example, translation });
+      book.words.push({ id: newId, day: targetDay, word, reading, meaning, example, translation });
       if (memo) book.memos[newId] = memo;
       State.selectedDayByBook[book.id] = targetDay;
       Storage.save(true);
@@ -1139,6 +1313,7 @@
     if (!existing) return;
     existing.day = targetDay;
     existing.word = word;
+    existing.reading = reading;
     existing.meaning = meaning;
     existing.example = example;
     existing.translation = translation;
@@ -1184,44 +1359,54 @@
   };
 
   /* =========================================================================
-     WORD MATCH (60s INTEGRATED COUNTDOWN + SUPPLEMENT + DOUBLE-PENALTY GUARD)
+     WORD MATCH (60s INTEGRATED COUNTDOWN + JP KANJI <-> READING MODE TOGGLE)
      ========================================================================= */
   const launchWordMatch = (scopeOverride) => {
     Timers.clearAll();
     const book = getBook();
+    const isJa = isJapaneseBook(book);
+    const matchMode = (isJa && State.matchMode === 'reading') ? 'reading' : 'meaning';
     const scope = scopeOverride || State.matchScope;
     const needed = CFG.MATCH_MAX_ROUNDS * CFG.MATCH_PAIRS_PER_ROUND;
-    let pool = [];
 
+    const baseWords = matchMode === 'reading'
+      ? book.words.filter(hasKanjiReadingPair)
+      : book.words;
+
+    if (baseWords.length < CFG.MATCH_PAIRS_PER_ROUND) {
+      return showToast(
+        matchMode === 'reading'
+          ? '한자 ↔ 읽기 짝맞추기는 한자와 읽기가 등록된 단어가 최소 5개 필요합니다'
+          : '짝맞추기는 최소 5단어 이상 필요합니다'
+      );
+    }
+
+    let pool = [];
     if (scope === 'wrong') {
-      const weak = book.words.filter(w => normalizeWordStatus(book.wordStats[w.id]?.status) === 'weak');
+      const weak = baseWords.filter(w => normalizeWordStatus(book.wordStats[w.id]?.status) === 'weak');
       if (!weak.length) return showToast('취약 오답이 없습니다');
       pool = weak.length >= needed
         ? shuffle(weak)
-        : [...shuffle(weak), ...shuffle(book.words.filter(w => !weak.some(x => x.id === w.id)))];
+        : [...shuffle(weak), ...shuffle(baseWords.filter(w => !weak.some(x => x.id === w.id)))];
     } else if (scope === 'bookmark') {
-      const starred = book.words.filter(w => !!book.bookmarks?.[w.id]);
+      const starred = baseWords.filter(w => !!book.bookmarks?.[w.id]);
       if (!starred.length) return showToast('별표로 저장된 단어가 없습니다');
       pool = starred.length >= needed
         ? shuffle(starred)
-        : [...shuffle(starred), ...shuffle(book.words.filter(w => !starred.some(x => x.id === w.id)))];
+        : [...shuffle(starred), ...shuffle(baseWords.filter(w => !starred.some(x => x.id === w.id)))];
     } else if (scope === 'recent') {
       const learned = book.dayOrder.filter(d => Object.keys(book.dayProgress[d] || {}).length > 0);
       const targetDay = book.lastStudiedDay || learned[learned.length - 1] || book.dayOrder[0];
-      const dayWords = book.words.filter(w => w.day === targetDay);
+      const dayWords = baseWords.filter(w => w.day === targetDay);
       if (dayWords.length >= needed) {
         pool = shuffle(dayWords);
       } else {
-        const otherLearned = book.words.filter(w => w.day !== targetDay && learned.includes(w.day));
-        const otherRest = book.words.filter(w => w.day !== targetDay && !learned.includes(w.day));
+        const otherLearned = baseWords.filter(w => w.day !== targetDay && learned.includes(w.day));
+        const otherRest = baseWords.filter(w => w.day !== targetDay && !learned.includes(w.day));
         pool = [...shuffle(dayWords), ...shuffle(otherLearned), ...shuffle(otherRest)];
       }
     } else {
-      pool = shuffle(book.words);
-    }
-
-    if (pool.length < CFG.MATCH_PAIRS_PER_ROUND) {
-      return showToast('짝맞추기는 최소 5단어 이상 필요합니다');
+      pool = shuffle(baseWords);
     }
 
     const maxRounds = CFG.MATCH_MAX_ROUNDS;
@@ -1243,8 +1428,9 @@
     const now = Date.now();
     resetFocus({
       mode: 'match',
-      day: '단어 짝맞추기',
+      day: matchMode === 'reading' ? '한자 · 읽기 짝맞추기' : '단어 짝맞추기',
       step: 'match',
+      matchMode,
       matchPool: pool,
       matchRoundPools: roundPools,
       matchRound: 0,
@@ -1258,6 +1444,8 @@
 
     State.view = 'focus';
     State.modal = null;
+    State.roundPopoverOpen = false;
+    State.settingsPopoverOpen = false;
     loadMatchRound();
     startMatchTimer();
   };
@@ -1427,8 +1615,11 @@
 
     const today = localDateKey();
     if (f.mode === 'day') {
-      const hasQuiz = f.totalAnswered > 0;
-      const acc = hasQuiz ? Math.round((f.totalCorrect / f.totalAnswered) * 100) : null;
+      const hasDayQuiz = f.dayTotalAnswered > 0;
+      const hasQuiz = hasDayQuiz || f.totalAnswered > 0;
+      const acc = hasDayQuiz
+        ? Math.round((f.dayTotalCorrect / f.dayTotalAnswered) * 100)
+        : (f.totalAnswered > 0 ? Math.round((f.totalCorrect / f.totalAnswered) * 100) : null);
       const rKey = `r${book.currentRound || 1}`;
       if (!book.dayProgress[f.day]) book.dayProgress[f.day] = {};
       const prevRec = book.dayProgress[f.day][rKey] || {};
@@ -1472,6 +1663,7 @@
   App.Engine = {
     buildQuizSets,
     pickDistractors,
+    buildJpReadingChoices,
     selectDayWithExampleCheck,
     openFillDayExamplesModal,
     dismissExampleGenModal,
