@@ -3,7 +3,7 @@
 
   const App = (window.VocaApp = window.VocaApp || {});
   const { CFG, Icons, Utils, State, Timers, Domain, Storage, CSV, Gemini, Engine, Views, Modals } = App;
-  const { normDay, normTypingAnswer, getPurposeProfile, showToast, copyText, speak, getAccentLabel } = Utils;
+  const { normDay, showToast, speak, isAccentSupported, getAccentLabel } = Utils;
   const { getBook, getSelectedDay, getBookWordCounts } = Domain;
 
   /* =========================================================================
@@ -16,8 +16,10 @@
   };
 
   const closeModal = () => {
+    if (State.modal === 'confirmFillDayExamples' && State.exampleGenModal?.loading) return;
     State.modal = null;
     State.wordEditor = null;
+    State.exampleGenModal = null;
     renderModal();
   };
 
@@ -38,11 +40,11 @@
     const summary = document.getElementById('notes-summary-counts');
     const starQuizSlot = document.getElementById('bookmark-quiz-slot');
 
-    if (btnWrong) btnWrong.textContent = `오답 ${segCounts.weak}`;
+    if (btnWrong) btnWrong.textContent = `취약 ${segCounts.weak}`;
     if (btnStar) btnStar.textContent = `별표 ${segCounts.bookmark}`;
     if (btnMemo) btnMemo.textContent = `메모 ${segCounts.memo}`;
     if (btnAll) btnAll.textContent = `전체 ${segCounts.total}`;
-    if (summary) summary.textContent = `오답 ${counts.weak} · 별표 ${counts.bookmark} · 메모 ${counts.memo}`;
+    if (summary) summary.textContent = `취약 ${counts.weak} · 별표 ${counts.bookmark} · 메모 ${counts.memo}`;
     if (starQuizSlot) {
       starQuizSlot.innerHTML = counts.bookmark
         ? `<button type="button" data-action="launch-bookmark-quiz" class="btn btn-amber-soft btn-xs">${Icons.star(true, 13)}<span>별표 퀴즈 (${counts.bookmark})</span></button>`
@@ -139,17 +141,15 @@
   };
 
   /* =========================================================================
-     ACTION HANDLER MAP (Clean SRP Dispatch Table)
+     ACTION HANDLER MAP
      ========================================================================= */
   const STOP_PROP_ACTIONS = new Set([
     'toggle-deck-menu', 'open-rename-book', 'export-book-csv',
     'open-reset-book', 'open-delete-book', 'toggle-bookmark',
-    'fetch-ai-tip', 'save-tip-memo', 'speak-text',
-    'toggle-brand-menu', 'toggle-round-popover', 'toggle-mobile-menu'
+    'speak-text', 'toggle-brand-menu', 'toggle-round-popover', 'toggle-mobile-menu'
   ]);
 
   const Actions = {
-    /* --- Navigation, Brand Menu & Vault --- */
     'toggle-brand-menu'() {
       State.brandMenuOpen = !State.brandMenuOpen;
       State.mobileMenuOpen = false;
@@ -235,6 +235,7 @@
       if (!b) return;
       b.dayProgress = {};
       b.wordStats = {};
+      b.dailySnapshots = {};
       b.history = [];
       b.lastStudiedDay = null;
       b.currentRound = 1;
@@ -258,7 +259,6 @@
 
     'confirm-delete-book'() {
       State.store.books = State.store.books.filter(x => x.id !== State.targetBookId);
-      if (State.activeBookId === State.targetBookId) State.activeBookId = null;
       Storage.save(true);
       closeModal();
       render();
@@ -267,15 +267,12 @@
 
     'confirm-reset-all'() { Storage.resetAll(); },
 
-    /* --- Tabs, Header & Settings --- */
     'switch-tab'(btn) {
       Timers.flushMemoSave();
       State.activeTab = btn.dataset.tab;
-      State.brandMenuOpen = false;
       State.roundPopoverOpen = false;
       State.mobileMenuOpen = false;
       render();
-      window.scrollTo({ top: 0, behavior: 'smooth' });
     },
 
     'toggle-round-popover'() {
@@ -288,52 +285,95 @@
       State.mobileMenuOpen = !State.mobileMenuOpen;
       State.brandMenuOpen = false;
       State.roundPopoverOpen = false;
-      State.deckMenuId = null;
       render();
     },
 
     'set-round'(btn) {
-      const r = Number(btn.dataset.round) || 1;
-      getBook().currentRound = r;
+      const b = getBook();
+      b.currentRound = Number(btn.dataset.round);
       State.roundPopoverOpen = false;
       State.mobileMenuOpen = false;
-      Storage.save(true);
+      Storage.save(false);
       render();
-      showToast(`${r >= 3 ? '3회독+' : r + '회독'} 모드로 전환했습니다`);
+      showToast(`${b.currentRound >= 3 ? '3회독+' : b.currentRound + '회독'} 모드로 전환했습니다`);
+    },
+
+    'advance-next-round'() {
+      const b = getBook();
+      if (!b) return;
+      b.currentRound = Math.min(3, (b.currentRound || 1) + 1);
+      Storage.save(false);
+      render();
+      showToast(`${b.currentRound >= 3 ? '3회독+' : b.currentRound + '회독'} 모드로 진입했습니다`);
     },
 
     'set-tts-accent'(btn) {
-      const accent = btn.dataset.accent || 'en-US';
-      State.store.settings = { ...(State.store.settings || {}), ttsAccent: accent };
+      const accent = btn.dataset.accent;
+      if (!isAccentSupported(accent)) {
+        return showToast('이 기기에서 지원하지 않는 발음 억양입니다');
+      }
+      State.store.settings = State.store.settings || {};
+      State.store.settings.ttsAccent = accent;
       Storage.save(false);
       render();
-      showToast(`발음 악센트: ${getAccentLabel(accent)}`);
+      showToast(`발음 억양: ${getAccentLabel(accent)}`);
+      speak('confirm', 1.0, accent);
     },
 
     'select-day'(btn) {
-      const b = getBook();
-      State.selectedDayByBook[b.id] = normDay(btn.dataset.day);
-      render();
+      Engine.selectDayWithExampleCheck(btn.dataset.day);
     },
 
-    'set-opt'(btn) {
-      const k = btn.dataset.key;
-      State[k] = k === 'mockCount' ? Number(btn.dataset.val) : btn.dataset.val;
-      render();
-    },
+    'open-fill-day-examples'(btn) { Engine.openFillDayExamplesModal(btn.dataset.day); },
+    'confirm-fill-day-examples'() { Engine.fillDayExamplesWithAi(); },
+    'dismiss-fill-day-examples'() { Engine.dismissExampleGenModal(); },
 
-    /* --- Study Launchers --- */
-    'launch-step'(btn) { Engine.launchDayStep(normDay(btn.dataset.day), btn.dataset.step || 'scan'); },
+    'launch-step'(btn) { Engine.launchDayStep(btn.dataset.day, btn.dataset.step); },
     'launch-wrong-quiz'() { Engine.launchWrongQuiz(); },
     'launch-bookmark-quiz'() { Engine.launchBookmarkQuiz(); },
     'launch-ai-focus-quiz'() { Engine.launchAiFocusQuiz(); },
     'launch-mock'() { Engine.launchMockExam(); },
-    'launch-match'(btn) { Engine.launchWordMatch(btn.dataset.scope || null); },
+    'launch-match'(btn) { Engine.launchWordMatch(btn.dataset.scope); },
 
-    /* --- Bookmarks & Word Editor --- */
+    'set-opt'(btn) {
+      const k = btn.dataset.key;
+      const v = btn.dataset.val;
+      State[k] = k === 'mockCount' ? Number(v) : v;
+      render();
+    },
+
+    'set-growth-sub'(btn) {
+      State.growthSub = btn.dataset.sub;
+      State.growthLimit = CFG.NOTES_PAGE_SIZE;
+      render();
+    },
+
+    'load-more-notes'() {
+      State.growthLimit = (State.growthLimit || CFG.NOTES_PAGE_SIZE) + CFG.NOTES_PAGE_SIZE;
+      updateGrowthNotesList();
+    },
+
+    'toggle-notes-collapse'() {
+      State.notesCollapsed = !State.notesCollapsed;
+      if (!State.notesCollapsed) State.growthLimit = CFG.NOTES_PAGE_SIZE;
+      render();
+    },
+
+    'toggle-chart-expand'() {
+      State.chartExpanded = !State.chartExpanded;
+      render();
+    },
+
+    'toggle-ai-report'() {
+      State.aiReportCollapsed = !State.aiReportCollapsed;
+      render();
+    },
+
+    'run-ai-diagnosis'() { Engine.runAiCoachDiagnosis(); },
+
     'toggle-bookmark'(btn) {
-      const wid = btn.dataset.wordId;
       const book = getBook();
+      const wid = btn.dataset.wordId;
       if (!book || !wid) return;
       book.bookmarks = book.bookmarks || {};
       const next = !book.bookmarks[wid];
@@ -341,32 +381,33 @@
       else delete book.bookmarks[wid];
       Storage.save(true);
 
-      // Sync all matching bookmark buttons currently mounted on screen (e.g. AI report + notes list)
-      const allBtns = document.querySelectorAll(`[data-action="toggle-bookmark"][data-word-id="${wid}"]`);
-      const targets = allBtns.length ? Array.from(allBtns) : [btn];
-      targets.forEach(el => {
-        const size = Number(el.dataset.starSize) || 15;
-        el.classList.toggle('active-star', next);
-        el.setAttribute('aria-pressed', next ? 'true' : 'false');
-        el.innerHTML = Icons.star(next, size);
-      });
-
       if (State.view === 'book' && State.activeTab === 'growth') {
-        updateGrowthSegmentCounts();
-        if (State.growthSub === 'bookmark' && !next) updateGrowthNotesList();
+        if (State.growthSub === 'bookmark' && !next) {
+          updateGrowthNotesList();
+        } else {
+          btn.classList.toggle('active-star', next);
+          btn.setAttribute('aria-pressed', next ? 'true' : 'false');
+          btn.innerHTML = Icons.star(next, Number(btn.dataset.starSize || 14));
+          updateGrowthSegmentCounts();
+        }
+      } else {
+        btn.classList.toggle('active-star', next);
+        btn.setAttribute('aria-pressed', next ? 'true' : 'false');
+        btn.innerHTML = Icons.star(next, Number(btn.dataset.starSize || 16));
       }
-      showToast(next ? '별표 단어에 추가되었습니다' : '별표가 해제되었습니다');
+      showToast(next ? '별표 단어에 저장했습니다' : '별표를 해제했습니다');
     },
 
     'open-word-add'(btn) {
-      Timers.flushMemoSave();
       const book = getBook();
+      if (!book) return;
+      const defaultDay = btn.dataset.day || getSelectedDay(book);
       State.wordEditor = {
         mode: 'add',
         wordId: null,
-        day: normDay(btn.dataset.day || getSelectedDay(book)),
-        isCustomDay: false,
+        day: defaultDay,
         customDay: '',
+        isCustomDay: false,
         word: '',
         meaning: '',
         example: '',
@@ -376,19 +417,19 @@
       };
       State.modal = 'wordEditor';
       renderModal();
+      Timers.setTimeout(() => document.getElementById('we-word')?.focus(), 40);
     },
 
     'open-word-edit'(btn) {
-      Timers.flushMemoSave();
       const book = getBook();
       const w = book?.words.find(x => x.id === btn.dataset.wordId);
-      if (!w) return;
+      if (!book || !w) return;
       State.wordEditor = {
         mode: 'edit',
         wordId: w.id,
         day: w.day,
-        isCustomDay: false,
         customDay: '',
+        isCustomDay: false,
         word: w.word,
         meaning: w.meaning,
         example: w.example || '',
@@ -405,135 +446,51 @@
     'we-delete-cancel'() { if (State.wordEditor) { State.wordEditor.confirmDelete = false; renderModal(); } },
     'we-delete-confirm'() { if (State.wordEditor?.wordId) Engine.deleteWordFromBook(State.wordEditor.wordId); },
 
-    /* --- AI Features & Report --- */
-    'fetch-ai-tip'(btn) { Engine.fetchWordAiTip(btn.dataset.wordId, btn.dataset.ctx || 'scan'); },
-    'save-tip-memo'(btn) { Engine.saveAiTipToMemo(btn.dataset.wordId); },
-    'run-ai-diagnosis'() { Engine.runAiCoachDiagnosis(); },
-    'toggle-ai-report'() { State.aiReportCollapsed = !State.aiReportCollapsed; render(); },
-    'toggle-chart-expand'() { State.chartExpanded = !State.chartExpanded; render(); },
-    'toggle-notes-collapse'() { Timers.flushMemoSave(); State.notesCollapsed = !State.notesCollapsed; render(); },
+    'speak-text'(btn) { speak(btn.dataset.text, Number(btn.dataset.rate || 1)); },
 
-    'set-growth-sub'(btn) {
-      Timers.flushMemoSave();
-      State.growthSub = btn.dataset.sub;
-      State.growthLimit = CFG.NOTES_PAGE_SIZE;
-      render();
-    },
-
-    'load-more-notes'() {
-      State.growthLimit = (State.growthLimit || CFG.NOTES_PAGE_SIZE) + CFG.NOTES_PAGE_SIZE;
-      updateGrowthNotesList();
-    },
-
-    'copy-ai-diagnosis'() {
-      Timers.flushMemoSave();
-      const b = getBook();
-      const profile = getPurposeProfile(b.purpose);
-      const hist = (b.history || []).slice(-10);
-      const avg = hist.length ? Math.round(hist.reduce((s, x) => s + x.score, 0) / hist.length) : 0;
-      const topWrong = b.words
-        .filter(w => (b.wordStats[w.id]?.wrongCount || 0) > 0)
-        .sort((a, z) => (b.wordStats[z.id]?.wrongCount || 0) - (b.wordStats[a.id]?.wrongCount || 0))
-        .slice(0, 12)
-        .map(w => `- ${w.word} (${w.meaning}) [오답 ${b.wordStats[w.id].wrongCount}회]${b.memos[w.id] ? ` / 메모: ${b.memos[w.id]}` : ''}`)
-        .join('\n') || '- 아직 오답 없음';
-      copyText(
-        `너는 나의 1:1 영어 학습 코치야. ${profile.coachDirective}\n아래는 내 '${b.name}'(${b.purpose}) 단어장 학습 데이터야.\n현재 회독: ${b.currentRound}회독 / 최근 평균 정답률: ${avg}%\n\n[자주 틀리는 단어 & 내 메모]\n${topWrong}\n\n1. 약점 패턴 진단\n2. 다음 7일 맞춤 보완 루틴 제안\n3. 가장 시급한 5단어로 실전 미니 테스트 3문제 출제`,
-        '학습 데이터 복사 완료! 구독 중인 AI 채팅창에 붙여넣으세요.'
-      );
-    },
-
-    /* --- Focus Mode (Scan / Quiz / Sentence / Match) --- */
+    /* --- Focus View Actions --- */
     'exit-focus'() {
       Timers.clearAll();
-      State.reqSeq.tip++;
-      State.reqSeq.grade++;
-      State.reqSeq.sentences++;
       State.modal = null;
       State.view = 'book';
       render();
     },
 
-    'speak-text'(btn) { speak(btn.dataset.text, Number(btn.dataset.rate) || 1.0); },
-    'toggle-scan-reveal'() { State.focus.scanRevealed = !State.focus.scanRevealed; render(); },
-    'scan-mark'(btn) { Engine.markScanWord(btn.dataset.known === 'true'); },
+    'scan-reveal'() { State.focus.scanRevealed = true; render(); },
+    'scan-next'() { Engine.advanceScanWord(); },
     'scan-undo'() { Engine.undoScanWord(); },
-
-    'open-scan-skip'() {
-      Timers.flushMemoSave();
-      State.modal = State.focus.scanLastDone ? 'confirmScanComplete' : 'confirmScanSkip';
-      renderModal();
-    },
-
-    'confirm-scan-skip'() { Engine.launchDayStep(State.focus.day, 'quiz'); },
+    'open-scan-skip'() { State.modal = 'confirmScanSkip'; renderModal(); },
     'confirm-scan-to-quiz'() { Engine.startQuizFromScan(); },
+    'confirm-scan-skip'() { Engine.startQuizFromScan(); },
 
     'set-quiz-mode'(btn) {
-      State.focus.quizMode = btn.dataset.mode;
-      if (!State.focus.qAnswered) Engine.prepareQuizQuestion(true);
-      else render();
+      Engine.switchQuizMode(btn.dataset.mode);
     },
 
     'quiz-choice'(btn) {
       const idx = Number(btn.dataset.idx);
       const item = State.focus.quizSets[State.focus.setIdx]?.items[State.focus.qIdx];
-      if (item && !State.focus.qAnswered) Engine.resolveQuizAnswer(!!item.choices[idx]?.ok, idx, false);
+      if (!item || State.focus.qAnswered) return;
+      Engine.resolveQuizAnswer(!!item.choices[idx]?.ok, idx, false);
     },
 
-    'quiz-typing-submit'() {
-      const inp = document.getElementById('quiz-typing-input');
-      const item = State.focus.quizSets[State.focus.setIdx]?.items[State.focus.qIdx];
-      if (inp && item && !State.focus.qAnswered) {
-        State.focus.qTypedValue = inp.value;
-        Engine.resolveQuizAnswer(normTypingAnswer(inp.value) === normTypingAnswer(item.wordObj.word), -1, false);
-      }
-    },
+    'override-typing-ok'() { Engine.overrideTypingAsCorrect(); },
+    'tap-quiz-bank'(btn) { Engine.tapQuizBankChip(btn.dataset.chipId); },
+    'remove-quiz-bank'(btn) { Engine.removeQuizBankChip(btn.dataset.chipId); },
+    'clear-quiz-bank'() { Engine.clearQuizBank(); },
+    'submit-quiz-bank'() { Engine.submitQuizBankAnswer(); },
 
     'quiz-next'() { Engine.advanceQuizNext(); },
     'confirm-quiz-to-sentence'() { Engine.proceedToSentenceFromQuiz(); },
     'confirm-quiz-finish-only'() { Engine.finishSession(); },
-    's3-ai-gen'() { Engine.loadStep3Sentences(true); },
 
-    'copy-s3-prompt'() {
-      const b = getBook();
-      const profile = getPurposeProfile(b.purpose);
-      const tw = b.words.filter(w => w.day === State.focus.day).slice(0, 6).map(w => `${w.word}(${w.meaning})`).join(', ');
-      copyText(`[${b.purpose || '토익'}] ${profile.sentenceDirective}\n실전 문장 해석 5문제를 한 문장씩 출제하고 내 해석을 직독직해로 채점해 줘.\n오늘 단어: ${tw}`, '문장 훈련 프롬프트가 복사되었습니다');
-    },
-
-    's3-submit'() { Engine.submitSentenceAnswer(); },
+    'tap-s3-bank'(btn) { Engine.tapS3BankChip(btn.dataset.chipId); },
+    'remove-s3-bank'(btn) { Engine.removeS3BankChip(btn.dataset.chipId); },
+    'clear-s3-bank'() { Engine.clearS3Bank(); },
+    'submit-s3-bank'() { Engine.submitSentenceBankAnswer(); },
+    's3-next'() { Engine.advanceSentenceNext(); },
     'open-s3-complete'() { State.modal = 'confirmSentenceComplete'; renderModal(); },
     'confirm-sentence-complete'() { Engine.finishSession(); },
-
-    's3-next'(btn) {
-      const f = State.focus;
-      State.reqSeq.grade++;
-      f.s3AiGrading = false;
-      const selfVal = btn.dataset.self;
-      const wid = f.s3Result?.wordId;
-
-      if (wid && (selfVal === 'perfect' || selfVal === 'vague' || selfVal === 'unknown')) {
-        const b = getBook();
-        const cur = b.wordStats[wid] || { status: 'unseen', wrongCount: 0, streak: 0 };
-        if (selfVal === 'unknown') {
-          b.wordStats[wid] = { status: 'weak', wrongCount: (cur.wrongCount || 0) + 1, streak: 0 };
-        } else if (selfVal === 'vague') {
-          const nextStatus = cur.status === 'weak' ? 'weak' : 'learning';
-          b.wordStats[wid] = { ...cur, status: nextStatus, streak: 0 };
-        } else if (selfVal === 'perfect') {
-          const ns = (cur.streak || 0) + 1;
-          const nextStatus = ns >= 2 ? 'mastered' : (cur.status === 'weak' ? 'weak' : 'learning');
-          b.wordStats[wid] = { ...cur, status: nextStatus, streak: ns };
-        }
-        Storage.save(true);
-      }
-
-      f.s3Idx++;
-      f.s3Result = null;
-      f.s3UserInput = '';
-      if (f.s3Idx < f.s3Items.length) render();
-      else Engine.finishSession();
-    },
 
     'match-tap'(btn) { Engine.handleMatchTap(btn.dataset.side, btn.dataset.wordId); },
 
@@ -563,6 +520,7 @@
           filename: '',
           name: '',
           purpose: '토익',
+          hasHeader: true,
           cols: { day: -1, word: 0, meaning: 1, example: -1, trans: -1 }
         };
       }
@@ -600,10 +558,9 @@
         }
         State.apiModal.availableModels = models;
         if (!models.some(m => m.id === State.apiModal.model)) {
-          const best = Gemini.pickBestModel(models);
-          if (best) State.apiModal.model = best;
+          State.apiModal.model = Gemini.pickBestModel(models) || models[0].id;
         }
-        State.apiModal.statusText = `사용 가능한 모델 ${models.length}개를 불러왔습니다. 모델을 선택한 뒤 연결 테스트를 눌러주세요.`;
+        State.apiModal.statusText = `사용 가능한 모델 ${models.length}개를 불러왔습니다. 아래에서 선택 후 연결 테스트를 진행하세요.`;
         State.apiModal.statusType = 'ok';
         renderModal();
       } catch (err) {
@@ -617,20 +574,20 @@
     async 'test-save-api'() {
       const key = (document.getElementById('api-key-input')?.value ?? State.apiModal.draftKey).trim();
       State.apiModal.draftKey = key;
-      State.apiModal.canForceSave = false;
       if (!key) {
         State.apiModal.statusText = 'API 키를 입력해 주세요.';
         State.apiModal.statusType = 'err';
         return renderModal();
       }
-
       const reqToken = ++State.reqSeq.apiTest;
-      const requestedModel = State.apiModal.model || Gemini.DEFAULT_MODEL;
-      State.apiModal.statusText = `연결 테스트 중... (${requestedModel})`;
+      const requestedModel = State.apiModal.model;
+      State.apiModal.canForceSave = false;
+      State.apiModal.statusText = `${requestedModel} 연결 테스트 중...`;
       State.apiModal.statusType = 'info';
       renderModal();
 
       const pingOpts = { keyOverride: key, modelOverride: requestedModel, fast: true, timeoutMs: 12000 };
+
       try {
         await Gemini.call('Reply with OK', null, pingOpts);
         if (State.reqSeq.apiTest !== reqToken) return;
@@ -638,7 +595,6 @@
           localStorage.setItem(CFG.API_KEY, key);
           localStorage.setItem(CFG.API_MODEL, requestedModel);
         } catch {}
-        State.apiModal.canForceSave = false;
         State.apiModal.statusText = `연결 성공! (${requestedModel}) 내 기기에 안전하게 저장되었습니다.`;
         State.apiModal.statusType = 'ok';
         render();
@@ -663,16 +619,15 @@
                   localStorage.setItem(CFG.API_KEY, key);
                   localStorage.setItem(CFG.API_MODEL, fallback);
                 } catch {}
-                State.apiModal.statusText = `연결 성공! 기존 모델(${requestedModel})이 종료되어 사용 가능한 최신 모델(${fallback})로 자동 전환 및 저장되었습니다.`;
+                State.apiModal.statusText = `연결 성공! 사용 가능한 최신 모델(${fallback})로 자동 전환 및 저장되었습니다.`;
                 State.apiModal.statusType = 'ok';
                 return render();
               }
             }
           } catch (fallbackErr) {
             if (State.reqSeq.apiTest !== reqToken) return;
-            if (fallbackErr?.status === 429) {
-              err = fallbackErr;
-            } else {
+            if (fallbackErr?.status === 429) err = fallbackErr;
+            else {
               State.apiModal.statusText = formatApiError(fallbackErr || err, requestedModel);
               State.apiModal.statusType = 'err';
               return renderModal();
@@ -681,7 +636,7 @@
         }
 
         if (err?.status === 429) {
-          State.apiModal.statusText = `${requestedModel} 무료 할당량이 초과되어 여유 있는 경량 모델로 자동 전환 테스트 중...`;
+          State.apiModal.statusText = `${requestedModel} 무료 할당량 초과 → 경량 모델로 자동 전환 테스트 중...`;
           State.apiModal.statusType = 'info';
           renderModal();
 
@@ -707,7 +662,7 @@
                 localStorage.setItem(CFG.API_MODEL, altModel);
               } catch {}
               State.apiModal.canForceSave = false;
-              State.apiModal.statusText = `연결 성공! (${requestedModel} 할당량 초과 → 경량 모델 ${altModel}로 자동 전환 및 저장되었습니다)`;
+              State.apiModal.statusText = `연결 성공! (경량 모델 ${altModel}로 자동 전환 및 저장되었습니다)`;
               State.apiModal.statusType = 'ok';
               return render();
             } catch (altErr) {
@@ -721,7 +676,7 @@
 
           State.apiModal.canForceSave = true;
           const waitTxt = bestRetrySec ? ` (약 ${bestRetrySec}초 후 재시도 가능)` : '';
-          State.apiModal.statusText = `무료 할당량이 일시적으로 초과되었습니다${waitTxt}. API 키는 유효하므로 '키만 먼저 저장'을 눌러두면 한도 초기화 후 바로 사용할 수 있습니다.`;
+          State.apiModal.statusText = `무료 할당량이 일시적으로 초과되었습니다${waitTxt}. '키만 먼저 저장'을 눌러두면 한도 초기화 후 바로 사용할 수 있습니다.`;
           State.apiModal.statusType = 'err';
           return renderModal();
         }
@@ -739,14 +694,13 @@
         State.apiModal.statusType = 'err';
         return renderModal();
       }
-      const model = State.apiModal.model || Gemini.DEFAULT_MODEL;
+      const chosen = State.apiModal.model || Gemini.DEFAULT_MODEL;
       try {
         localStorage.setItem(CFG.API_KEY, key);
-        localStorage.setItem(CFG.API_MODEL, model);
+        localStorage.setItem(CFG.API_MODEL, chosen);
       } catch {}
-      State.apiModal.draftKey = key;
       State.apiModal.canForceSave = false;
-      State.apiModal.statusText = `키 저장 완료 (${model}). 무료 할당량이 초기화되면 AI 기능을 바로 사용할 수 있습니다.`;
+      State.apiModal.statusText = `API 키와 모델(${chosen})이 저장되었습니다. 할당량 초기화 후 자동으로 작동합니다.`;
       State.apiModal.statusType = 'ok';
       render();
       showToast('API 키가 저장되었습니다');
@@ -779,11 +733,12 @@
       const cEx = Number(document.getElementById('col-example')?.value ?? cols.example ?? -1);
       const cTr = Number(document.getElementById('col-trans')?.value ?? cols.trans ?? -1);
       const name = (document.getElementById('csv-name')?.value ?? State.csv.name).trim() || '새 단어장';
+      const startRow = State.csv.hasHeader !== false ? 1 : 0;
 
       const words = [];
       const dayOrder = [];
       let idx = 0;
-      for (let i = 1; i < State.csv.rows.length; i++) {
+      for (let i = startRow; i < State.csv.rows.length; i++) {
         const r = State.csv.rows[i];
         const word = (r[cWord] || '').trim();
         const meaning = (r[cMean] || '').trim();
@@ -809,236 +764,238 @@
         purpose: State.csv.purpose,
         currentRound: 1,
         lastStudiedDay: null,
-        words,
         dayOrder,
         dayProgress: {},
         wordStats: {},
         memos: {},
         bookmarks: {},
-        aiTips: {},
-        daySentences: {},
+        dailySnapshots: {},
         lastAiReport: null,
-        history: []
+        history: [],
+        words
       });
       Storage.save(true);
       closeModal();
       render();
-      showToast(`${words.length}단어 단어장이 추가되었습니다`);
+      showToast(`'${name}' 단어장이 추가되었습니다 (${words.length}단어)`);
     }
   };
 
   /* =========================================================================
-     CENTRALIZED EVENT LISTENERS
+     GLOBAL EVENT DELEGATION
      ========================================================================= */
-  document.addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-action]');
-    if (!btn) {
-      let changed = false;
-      if (State.brandMenuOpen && !e.target.closest('.brand-popover-anchor')) { State.brandMenuOpen = false; changed = true; }
-      if (State.roundPopoverOpen && !e.target.closest('.popover-anchor')) { State.roundPopoverOpen = false; changed = true; }
-      if (State.mobileMenuOpen && !e.target.closest('.header-actions-mobile')) { State.mobileMenuOpen = false; changed = true; }
-      if (State.deckMenuId && !e.target.closest('.deck-menu-popover')) { State.deckMenuId = null; changed = true; }
-      if (changed) render();
-      return;
-    }
-
-    const action = btn.dataset.action;
-    if (action === 'backdrop-close') { if (e.target === btn) closeModal(); return; }
-    if (action === 'toggle-scan-reveal' && e.target.closest('[data-stop-reveal]')) return;
-    if (STOP_PROP_ACTIONS.has(action)) e.stopPropagation();
-
-    const handler = Actions[action];
-    if (handler) handler(btn, e);
-  });
-
-  document.addEventListener('input', (e) => {
-    const t = e.target;
-    const act = t.dataset.action;
-    if (act === 'growth-search') {
-      State.growthSearch = t.value;
-      State.growthLimit = CFG.NOTES_PAGE_SIZE;
-      updateGrowthNotesList();
-    } else if (act === 'edit-memo') {
-      applyMemoValue(t.dataset.wordId, t.value, false);
-      if (State.view === 'book' && State.activeTab === 'growth') updateGrowthSegmentCounts();
-    } else if (act === 'api-key-draft') {
-      State.apiModal.draftKey = t.value;
-      State.apiModal.canForceSave = false;
-    } else if (act === 'rename-draft') {
-      State.renameDraftName = t.value;
-    } else if (act === 'csv-name-draft') {
-      State.csv.name = t.value;
-    } else if (act === 'we-field' && State.wordEditor) {
-      State.wordEditor[t.dataset.field] = t.value;
-    } else if (t.id === 's3-input') {
-      State.focus.s3UserInput = t.value;
-    }
-  });
-
-  document.addEventListener('change', (e) => {
-    const t = e.target;
-    if (t.dataset.action === 'edit-memo') {
-      const res = applyMemoValue(t.dataset.wordId, t.value, true);
-      if (State.view === 'book' && State.activeTab === 'growth') {
-        updateGrowthSegmentCounts();
-        if (State.growthSub === 'memo' && res.empty) updateGrowthNotesList();
+  const bindEvents = () => {
+    document.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-action]');
+      if (!btn) {
+        if (e.target.id === 'modal-backdrop') {
+          if (State.modal === 'confirmFillDayExamples' && !State.exampleGenModal?.loading) {
+            Engine.dismissExampleGenModal();
+          } else {
+            closeModal();
+          }
+          return;
+        }
+        let changed = false;
+        if (State.brandMenuOpen && !e.target.closest('#brand-menu-popover') && !e.target.closest('.brand-btn')) {
+          State.brandMenuOpen = false;
+          changed = true;
+        }
+        if (State.roundPopoverOpen && !e.target.closest('#round-popover')) {
+          State.roundPopoverOpen = false;
+          changed = true;
+        }
+        if (State.mobileMenuOpen && !e.target.closest('#mobile-menu-popover')) {
+          State.mobileMenuOpen = false;
+          changed = true;
+        }
+        if (State.deckMenuId && !e.target.closest('.deck-menu-popover')) {
+          State.deckMenuId = null;
+          changed = true;
+        }
+        if (changed) render();
+        return;
       }
-      showToast(res.empty ? '메모 삭제됨' : '메모 저장됨');
-    } else if (t.dataset.action === 'set-growth-day') {
-      Timers.flushMemoSave();
-      State.growthDayFilter = t.value || 'ALL';
-      State.growthLimit = CFG.NOTES_PAGE_SIZE;
-      updateGrowthNotesList();
-    } else if (t.dataset.action === 'csv-col-change') {
-      State.csv.cols = { ...(State.csv.cols || {}), [t.dataset.col]: Number(t.value) };
-    } else if (t.dataset.action === 'we-day-select' && State.wordEditor) {
-      if (t.value === '__custom__') {
-        State.wordEditor.isCustomDay = true;
-      } else {
-        State.wordEditor.isCustomDay = false;
-        State.wordEditor.day = t.value;
+
+      if (btn.disabled) return;
+      const action = btn.dataset.action;
+      if (STOP_PROP_ACTIONS.has(action)) e.stopPropagation();
+
+      if (action === 'edit-memo' || action === 'we-field' || action === 'we-day-select' || action === 'csv-toggle-header' || action === 'toggle-skip-mastered') {
+        return;
       }
-      renderModal();
-    } else if (t.id === 'csv-file-input' && t.files?.[0]) {
-      CSV.handleFile(t.files[0]);
-    } else if (t.id === 'json-import-input' && t.files?.[0]) {
-      Storage.importJsonFile(t.files[0]);
-      t.value = '';
-    }
-  });
 
-  /* Keep feedback-sheet memo input visible above mobile virtual keyboard */
-  document.addEventListener('focusin', (e) => {
-    const t = e.target;
-    if (t?.classList?.contains('fb-memo-input') && typeof t.scrollIntoView === 'function') {
-      Timers.setTimeout(() => {
-        try { t.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch {}
-      }, 240);
-    }
-  });
+      const handler = Actions[action];
+      if (handler) handler(btn, e);
+    });
 
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
-      if (State.modal) { closeModal(); return; }
-      if (State.brandMenuOpen || State.roundPopoverOpen || State.mobileMenuOpen || State.deckMenuId) {
+    document.addEventListener('change', (e) => {
+      const t = e.target;
+      if (t.id === 'csv-file-input') {
+        CSV.handleFile(t.files?.[0]);
+        t.value = '';
+      } else if (t.id === 'json-import-input') {
+        if (t.files?.[0]) Storage.importJsonFile(t.files[0]);
+        t.value = '';
+      } else if (t.id === 'csv-has-header' || t.dataset.action === 'csv-toggle-header') {
+        State.csv.hasHeader = !!t.checked;
+        State.csv.cols = CSV.detectCols(State.csv.rows, State.csv.hasHeader);
+        renderModal();
+      } else if (t.dataset.action === 'toggle-skip-mastered') {
+        State.store.settings = State.store.settings || {};
+        State.store.settings.skipMastered = !!t.checked;
+        Storage.save(false);
+        showToast(t.checked ? '완전 정복 단어 스킵 ON' : '완전 정복 단어 스킵 OFF');
+      } else if (t.dataset.csvCol) {
+        State.csv.cols = State.csv.cols || { day: -1, word: 0, meaning: 1, example: -1, trans: -1 };
+        State.csv.cols[t.dataset.csvCol] = Number(t.value);
+      } else if (t.id === 'growth-day-filter') {
+        State.growthDayFilter = t.value;
+        State.growthLimit = CFG.NOTES_PAGE_SIZE;
+        updateGrowthNotesList();
+      } else if (t.id === 'we-day-select' && State.wordEditor) {
+        if (t.value === '__custom__') {
+          State.wordEditor.isCustomDay = true;
+        } else {
+          State.wordEditor.isCustomDay = false;
+          State.wordEditor.day = t.value;
+        }
+        renderModal();
+      } else if (t.dataset.action === 'edit-memo') {
+        const res = applyMemoValue(t.dataset.wordId, t.value, true);
+        if (State.view === 'book' && State.activeTab === 'growth') {
+          if (State.growthSub === 'memo' && res.empty) updateGrowthNotesList();
+          else updateGrowthSegmentCounts();
+        }
+      }
+    });
+
+    document.addEventListener('input', (e) => {
+      const t = e.target;
+      if (t.id === 'growth-search') {
+        State.growthSearch = t.value;
+        State.growthLimit = CFG.NOTES_PAGE_SIZE;
+        updateGrowthNotesList();
+      } else if (t.id === 'quiz-typing-input') {
+        State.focus.qTypedValue = t.value;
+      } else if (t.id === 'api-key-input') {
+        State.apiModal.draftKey = t.value;
+      } else if (t.id === 'csv-name') {
+        State.csv.name = t.value;
+      } else if (t.id === 'rename-book-input') {
+        State.renameDraftName = t.value;
+      } else if (t.dataset.action === 'we-field' && State.wordEditor) {
+        State.wordEditor[t.dataset.field] = t.value;
+      } else if (t.dataset.action === 'edit-memo') {
+        const res = applyMemoValue(t.dataset.wordId, t.value, false);
+        if (res.changed && State.view === 'book' && State.activeTab === 'growth') {
+          updateGrowthSegmentCounts();
+        }
+      }
+    });
+
+    document.addEventListener('submit', (e) => {
+      if (e.target.id === 'quiz-typing-form') {
+        e.preventDefault();
+        if (State.focus.qAnswered) return;
+        const val = document.getElementById('quiz-typing-input')?.value || '';
+        Engine.submitTypingAnswer(val);
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && State.modal) {
+        if (State.modal === 'confirmFillDayExamples' && !State.exampleGenModal?.loading) {
+          return Engine.dismissExampleGenModal();
+        }
+        return closeModal();
+      }
+      if (e.key === 'Escape' && (State.brandMenuOpen || State.roundPopoverOpen || State.mobileMenuOpen || State.deckMenuId)) {
         State.brandMenuOpen = false;
         State.roundPopoverOpen = false;
         State.mobileMenuOpen = false;
         State.deckMenuId = null;
-        render();
-        return;
+        return render();
       }
-    }
+      if (State.view !== 'focus' || State.modal) return;
+      const tag = document.activeElement?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
 
-    if (e.key === 'Enter' && e.target?.dataset?.action === 'edit-memo') {
-      e.target.blur();
-      return;
-    }
-
-    if (State.modal) return;
-    if (State.view !== 'focus' || e.target.tagName === 'TEXTAREA') return;
-
-    const f = State.focus;
-    if (f.step === 'scan' && e.target.tagName !== 'INPUT') {
-      if (e.code === 'Space') {
-        e.preventDefault();
-        f.scanRevealed = !f.scanRevealed;
-        render();
-      } else if (e.key === '1') {
-        document.querySelector('[data-action="scan-mark"][data-known="true"]')?.click();
-      } else if (e.key === '2') {
-        document.querySelector('[data-action="scan-mark"][data-known="false"]')?.click();
+      const f = State.focus;
+      if (f.step === 'scan') {
+        if (e.code === 'Space') {
+          e.preventDefault();
+          f.scanRevealed = !f.scanRevealed;
+          render();
+        } else if (e.key === '1' || e.key === 'Enter' || e.key === 'ArrowRight') {
+          e.preventDefault();
+          Engine.advanceScanWord();
+        } else if (e.key === 'Backspace' || e.key === 'ArrowLeft') {
+          if (f.scanHistory.length) {
+            e.preventDefault();
+            Engine.undoScanWord();
+          }
+        }
+      } else if (f.step === 'quiz') {
+        if (f.qAnswered && (e.key === 'Enter' || e.code === 'Space')) {
+          e.preventDefault();
+          Engine.advanceQuizNext();
+        } else if (!f.qAnswered && ['1', '2', '3', '4'].includes(e.key)) {
+          const idx = Number(e.key) - 1;
+          const item = f.quizSets[f.setIdx]?.items[f.qIdx];
+          if (item && item.choices && item.choices[idx]) {
+            Engine.resolveQuizAnswer(!!item.choices[idx].ok, idx, false);
+          }
+        }
       }
-    } else if (f.step === 'quiz') {
-      if (f.qAnswered && e.key === 'Enter' && e.target.tagName !== 'INPUT') {
-        e.preventDefault();
-        document.querySelector('[data-action="quiz-next"]')?.click();
-      } else if (!f.qAnswered && e.target.id === 'quiz-typing-input' && e.key === 'Enter') {
-        e.preventDefault();
-        document.querySelector('[data-action="quiz-typing-submit"]')?.click();
-      } else if (!f.qAnswered && e.target.tagName !== 'INPUT' && ['1', '2', '3', '4'].includes(e.key)) {
-        document.querySelector(`[data-action="quiz-choice"][data-idx="${Number(e.key) - 1}"]`)?.click();
+    });
+
+    /* Global CSV Drag & Drop */
+    let dragCnt = 0;
+    const overlay = document.getElementById('global-drop-overlay');
+    if (overlay) {
+      overlay.innerHTML = `${Icons.upload(48)}<div style="font-size:22px; font-weight:800;">여기에 CSV 파일을 놓으세요</div><div style="font-size:14px; opacity:0.85;">자동 인코딩 감지 후 단어장 가져오기 창이 열립니다</div>`;
+    }
+
+    window.addEventListener('dragenter', (e) => {
+      if (e.dataTransfer?.types?.includes('Files')) {
+        dragCnt++;
+        overlay?.classList.remove('hidden');
       }
-    }
-  });
-
-  window.addEventListener('beforeunload', () => Timers.flushMemoSave());
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') Timers.flushMemoSave();
-  });
-
-  /* Global Drag & Drop (JSON Backup / CSV Deck) */
-  let dragCnt = 0;
-  window.addEventListener('dragenter', (e) => {
-    if (e.dataTransfer?.types?.includes('Files')) {
-      dragCnt++;
-      const ov = document.getElementById('global-drop-overlay');
-      if (ov && State.modal !== 'csv') {
-        ov.innerHTML = `${Icons.folder(56)}<h2 class="t-lg" style="margin:0;">여기에 JSON 백업 또는 CSV 파일을 놓으세요</h2><p class="t-base" style="opacity:0.9; margin:0;">자동으로 인식해 복원하거나 새 단어장을 추가합니다</p>`;
-        ov.classList.remove('hidden');
+    });
+    window.addEventListener('dragover', (e) => { e.preventDefault(); });
+    window.addEventListener('dragleave', () => {
+      dragCnt = Math.max(0, dragCnt - 1);
+      if (dragCnt === 0) overlay?.classList.add('hidden');
+    });
+    window.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dragCnt = 0;
+      overlay?.classList.add('hidden');
+      const file = e.dataTransfer?.files?.[0];
+      if (!file) return;
+      if (file.name.toLowerCase().endsWith('.csv')) {
+        State.modal = 'csv';
+        renderModal();
+        CSV.handleFile(file);
+      } else if (file.name.toLowerCase().endsWith('.json')) {
+        Storage.importJsonFile(file);
+      } else {
+        showToast('CSV 단어장 또는 JSON 백업 파일만 지원합니다');
       }
-    }
-  });
-  window.addEventListener('dragleave', () => {
-    dragCnt = Math.max(0, dragCnt - 1);
-    if (dragCnt === 0) document.getElementById('global-drop-overlay')?.classList.add('hidden');
-  });
-  window.addEventListener('dragover', (e) => e.preventDefault());
-  window.addEventListener('drop', (e) => {
-    e.preventDefault();
-    dragCnt = 0;
-    document.getElementById('global-drop-overlay')?.classList.add('hidden');
-    const file = e.dataTransfer?.files?.[0];
-    if (!file) return;
-    if (file.name.toLowerCase().endsWith('.json')) Storage.importJsonFile(file);
-    else if (file.name.toLowerCase().endsWith('.csv')) {
-      Timers.clearAll();
-      State.modal = 'csv';
-      State.csv = {
-        buffer: null,
-        rows: [],
-        encoding: 'utf-8',
-        filename: '',
-        name: '',
-        purpose: '토익',
-        cols: { day: -1, word: 0, meaning: 1, example: -1, trans: -1 }
-      };
-      renderModal();
-      CSV.handleFile(file);
-    }
-  });
+    });
 
-  /* =========================================================================
-     SAFE BOOTSTRAP
-     ========================================================================= */
-  const init = async () => {
-    try {
-      const iconHref = document.getElementById('apple-icon-link')?.href || '';
-      const manifest = {
-        name: '보카 트레이너',
-        short_name: '보카 트레이너',
-        start_url: '.',
-        display: 'standalone',
-        background_color: '#F8FAFC',
-        theme_color: '#4F46E5',
-        icons: iconHref ? [{ src: iconHref, sizes: '180x180', type: 'image/svg+xml' }] : []
-      };
-      const link = document.createElement('link');
-      link.rel = 'manifest';
-      link.href = URL.createObjectURL(new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' }));
-      document.head.appendChild(link);
-    } catch {}
-
-    try { State.store = await Storage.load(); }
-    catch { State.store = Storage.normalizeStore(null); }
-
-    try { render(); }
-    catch (err) {
-      console.error(err);
-      const app = document.getElementById('app');
-      if (app) app.innerHTML = `<div class="container"><div class="card">초기화 중 오류가 발생했습니다. 페이지를 새로고침해 주세요.</div></div>`;
-    }
+    window.addEventListener('beforeunload', () => { Timers.flushMemoSave(); });
   };
 
-  document.addEventListener('DOMContentLoaded', init);
+  /* =========================================================================
+     BOOTSTRAP
+     ========================================================================= */
+  const init = async () => {
+    bindEvents();
+    State.store = await Storage.load();
+    render();
+  };
+
+  init();
 })();

@@ -200,7 +200,7 @@
     },
 
     async _sendGenerate(prompt, schema, key, model, strategy, opts = {}) {
-      const { fast = true, temperature = null, timeoutMs = 18000 } = opts;
+      const { fast = true, temperature = null, timeoutMs = 24000 } = opts;
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
 
       const genCfg = {};

@@ -6,9 +6,61 @@
   /* =========================================================================
      VERSION & DEVELOPER CHANGELOG (Folder Name = Version)
      ========================================================================= */
-  const APP_VERSION = 'beta_5';
+  const APP_VERSION = 'beta_7';
 
   const PATCH_NOTES = [
+    {
+      version: 'beta_7',
+      title: '어절 조립 문장 훈련 · 5단계 숙련도 · 2·3회독 고속화 · AI 7일 정량 진단',
+      summary: '듀오링고식 어절 조각 조립, 5단계 숙련도(당일 완전 정복 불가·난이도 연동·2단계 하락), 한국어 뜻 직접 입력, 문장 빈칸 선지 뜻 공개, 3유형 실전 모의고사, AI DAY 예문 배치 생성 및 최근 잔디 7일 정밀 진단 도입',
+      sections: [
+        {
+          type: 'Added',
+          label: '추가됨',
+          items: [
+            'DAY 퀴즈 직접 입력에 영단어 스펠링 입력과 한국어 뜻 직접 입력(품사·괄호·복수 뜻·어미 정규화 + 내 답 정답 인정) 동시 지원',
+            '문장 빈칸 정답 선택 직후 4개 영단어 선지 오른쪽에 각각의 한국어 뜻을 모두 표시해 1문항 4단어 복습 효과 제공',
+            '문장 훈련을 듀오링고식 어절 조각 조립(Word Bank)으로 전면 개편 (1회독 쉬움 3~4청크 / 2회독 보통 5~6청크 / 3회독+ 어려움 7~8청크 + 유사 조사·어미 함정 오답 공유)',
+            'API 연동 상태에서 예문이 비어 있는 DAY 선택 시 카테고리 맞춤 영어 예문·한국어 해석을 AI로 배치 생성해 단어장에 영구 저장하는 제안 모달 추가',
+            '기기 TTS API(getVoices)를 검사해 미지원 발음 억양 버튼 및 단일 억양 시 랜덤 버튼을 자동 비활성화',
+            '일자별 학습 스냅샷(dailySnapshots) 누적 기록을 추가해 AI 정밀 진단이 최근 잔디가 칠해진 7일 기준 진도율·오답 변화율·모의고사 추이를 정확히 분석'
+          ]
+        },
+        {
+          type: 'Improved',
+          label: '개선됨',
+          items: [
+            '단어 숙련도를 미학습(초기 분리) + 취약(0) < 초급 암기(1) < 중급 암기(2) < 완전 정복(3)으로 재구분하고, 난이도(뜻<LC<빈칸<직접입력) 연동·당일 완전 정복 불가·오답 시 2단계 하락 규칙 적용',
+            '2·3회독 차별화 강화: 2회독(15초 · 정답 자동 넘김 · 완전 정복 스킵 토글), 3회독+(10초 · 1.2x · 첫 글자 힌트 숨김 · 자동 넘김)',
+            '학습 시작 진입점을 단어 보기(스캔)와 학습(DAY 퀴즈 + 문장 훈련)으로 분리하고, 네이밍을 DAY 퀴즈 · 실전 훈련 · 오늘의 복습 · 단어 관리 · 오답노트로 정비',
+            '전 범위 통합 모의고사를 문장 훈련(35초) · 문장 듣기 조립(45초) · 문장 빈칸(20초) 3유형으로 개편하고 예문 없는 경우 비활성화 처리',
+            '전체 회독(모든 DAY 1회+ 완료)과 DAY별 망각곡선 복습의 역할을 분리하고, 실제 1문항 이상 풀이 시에만 DAY 진행 중으로 기록되도록 신뢰성 개선'
+          ]
+        },
+        {
+          type: 'Removed',
+          label: '제거됨',
+          items: [
+            '지연·할당량 소모가 잦던 AI 1줄 암기 팁, 외부 AI 프롬프트 복사 기능, 문장 훈련 애매함 버튼 및 미사용 더미 코드 일괄 제거'
+          ]
+        }
+      ]
+    },
+    {
+      version: 'beta_6',
+      title: '로컬 정밀 채점 엔진 · 예문 없는 단어장 완벽 대응 · QA 전면 보완',
+      summary: '예문 없는 CSV 안전 처리, 품사 스포일러 차단, CSV 헤더 자동 감지, 스캔 간소화 및 7종 실사용 버그 수정',
+      sections: [
+        {
+          type: 'Fixed',
+          label: '수정됨',
+          items: [
+            '예문 없는 단어장에서 문장 빈칸·문장 훈련 비활성화 및 품사 일치 4단계 오답 선지 적용',
+            'CSV 첫 행 헤더 자동 판별 및 수동 체크박스 도입, 모바일 토스트 줄바꿈 및 짝맞추기 타임아웃 이중 오답 방어'
+          ]
+        }
+      ]
+    },
     {
       version: 'beta_5',
       title: 'UX 안정화 · 리포트 고도화 · 실사용 버그 일괄 수정',
@@ -18,71 +70,7 @@
           type: 'Added',
           label: '추가됨',
           items: [
-            '메인 화면 보카 트레이너 아이콘 클릭 시 버전 및 패치노트를 확인할 수 있는 드롭다운 메뉴와 상세 패치노트 모달 추가',
-            '리포트 단어 목록에 DAY별 필터 및 40개 단위 페이지네이션(더 보기) 도입으로 대용량 단어장(1,000단어+) 렌더링 성능 최적화',
-            'AI 정밀 학습 진단 결과의 최우선 집중 단어에 발음 듣기·별표 토글·집중 단어 바로 복습(Actionable CTA) 기능 연결',
-            '정답률 · 모의고사 추이 그래프에 펼치기/접기 토글 추가 (펼침 시 X축 날짜·DAY 라벨과 최근 학습 이력 상세 목록 표시)',
-            '실전 훈련 모의고사 카드에 현재 출제 대상 및 가용 단어 수 사전 안내 박스 추가'
-          ]
-        },
-        {
-          type: 'Improved',
-          label: '개선됨',
-          items: [
-            '상단 백업 상태 표시를 누적 건수 대신 마지막 백업 시점 기준으로 개편해 불필요한 불안감과 헤더 공간 점유 해소',
-            '모바일 퀴즈 오답 피드백 시트에 동적 뷰포트 높이 제한(dvh)·내부 스크롤·하단 고정 다음 버튼 적용으로 AI 팁 및 가상 키보드 충돌 해결',
-            '숙어·구동사 직접 입력(typing) 힌트에서 공백을 제외한 단어 수·실제 글자 수 및 각 단어 첫 글자 힌트 제공',
-            '중간 가로 폭(841px~1179px)에서 상단 헤더 탭과 우측 액션 버튼이 겹치지 않도록 반응형 그리드 분기점 최적화'
-          ]
-        },
-        {
-          type: 'Fixed',
-          label: '수정됨',
-          items: [
-            '2·3회독 퀴즈 중 유형 전환 시 남은 타이머가 초기 시간으로 리셋되던 오류 및 정답 제출 후 유형 버튼 활성화 상태 미반영 수정',
-            '오프라인 문장 훈련의 완벽 이해·애매함 자가 평가 버튼이 어휘 숙련도(wordStats)에 반영되지 않던 문제 해결',
-            '단어 짝맞추기 같은 라운드 내 첫 뜻이 동일한 단어가 중복 출제될 때 전체 뜻·구분 힌트를 자동 표시하도록 보완',
-            'CSV 가져오기 모달에서 카테고리 버튼 클릭 시 사용자가 수동 지정한 열 매핑이 초기화되던 버그 수정',
-            '미학습 단어장에서 학습한 DAY 전체 모의고사 시작 시 무경고로 전체 단어가 출제되던 동작을 명확한 안내 후 차단하도록 수정'
-          ]
-        }
-      ]
-    },
-    {
-      version: 'beta_4',
-      title: 'Gemini 429 할당량 대응 · 시험별 특화 학습 엔진',
-      summary: '무료 API 429 경량 모델 자동 우회, 카테고리별 실제 시험 출제 프로필, Same-DAY 변별력 오답 선지 및 채점-오답노트 자동 연동',
-      sections: [
-        {
-          type: 'Added',
-          label: '추가됨',
-          items: [
-            'Gemini API HTTP 429 발생 시 경량 모델 자동 우회, 모델별 쿨다운 회로 차단기, 대기 시간(retryDelay) 파싱 및 키만 먼저 저장 지원',
-            '토익·수능/내신·토플/아이엘츠·비즈니스·기타 5개 시험 카테고리별 퀴즈 출제 비율 및 AI 프롬프트 프로필 적용',
-            'DAY별 AI 실전 예문 영구 캐시(daySentences) 및 문장 훈련 AI 채점 점수(60점 미만 오답 / 85점 이상 숙련도 상승) 자동 연동'
-          ]
-        },
-        {
-          type: 'Fixed',
-          label: '수정됨',
-          items: [
-            '퀴즈 0문제 완료 시 100% 및 완전 정복이 잘못 부여되던 버그 차단, 에빙하우스 복습 진급 기준(80% 이상) 도입',
-            '어간 변화·구동사 인식 makeBlank 고도화 및 예문 미매칭 시 가짜 문장 폴백 제거(뜻 고르기 자동 전환)'
-          ]
-        }
-      ]
-    },
-    {
-      version: 'beta_3',
-      title: 'AI 암기 팁 · 인앱 코치 진단 · 에빙하우스 · 단어 편집',
-      summary: 'AI 1줄 암기 팁, 인앱 AI 코치 진단, 다국적 발음 악센트(US/UK/AU/랜덤), 별표 북마크, 에빙하우스 복습 추천 및 개별 단어 편집 추가',
-      sections: [
-        {
-          type: 'Added',
-          label: '추가됨',
-          items: [
-            'AI 1줄 암기 팁 영구 캐시, 인앱 AI 정밀 학습 진단(펼치기/접기), 발음 악센트 선택, 별표 북마크, 에빙하우스 복습 추천, 개별 단어 추가·편집·삭제',
-            'Duotone SVG 아이콘 시스템 전면 통일(이모지 제거) 및 Gemini Thinking 전략 자동 협상 도입'
+            '메인 화면 로고 클릭 시 버전·패치노트 메뉴, 리포트 DAY 필터·40개 페이지네이션, 추이 그래프 상세 보기 토글 추가'
           ]
         }
       ]
@@ -90,67 +78,78 @@
   ];
 
   /* =========================================================================
-     EXAM-SPECIFIC LEARNING PROFILES (Grounded in TOEIC/CSAT/TOEFL/Business)
+     EXAM-SPECIFIC PROFILES & QUIZ DIFFICULTY HIERARCHY
      ========================================================================= */
+  const QUIZ_DIFFICULTY = {
+    meaning: 1,
+    lc: 2,
+    blank: 3,
+    sentence_bank: 3,
+    sentence_lc_bank: 3,
+    typing_ko: 4,
+    typing_en: 4,
+    typing: 4
+  };
+
+  const MASTERY_META = {
+    unseen: { rank: -1, label: '미학습', color: 'var(--surface-muted)', textColor: 'var(--text-3)' },
+    weak: { rank: 0, label: '취약', color: 'var(--danger)', textColor: 'var(--danger)' },
+    familiar: { rank: 1, label: '초급 암기', color: 'var(--amber)', textColor: 'var(--amber)' },
+    proficient: { rank: 2, label: '중급 암기', color: 'var(--brand)', textColor: 'var(--brand)' },
+    mastered: { rank: 3, label: '완전 정복', color: 'var(--success)', textColor: 'var(--success)' }
+  };
+
+  const RANK_TO_STATUS = ['weak', 'familiar', 'proficient', 'mastered'];
+
   const PURPOSE_PROFILES = {
     '토익': {
       tag: 'Part 5 빈칸 · LC 집중',
       quizPatterns: {
-        1: ['blank', 'lc', 'meaning', 'blank', 'lc', 'meaning', 'blank', 'lc', 'blank', 'meaning'],
-        2: ['blank', 'lc', 'blank', 'lc', 'meaning', 'blank', 'lc', 'blank', 'lc', 'meaning'],
-        3: ['lc', 'typing', 'blank', 'lc', 'typing', 'lc', 'typing', 'blank', 'lc', 'typing']
+        1: ['meaning', 'lc', 'blank', 'meaning', 'lc', 'blank', 'typing_ko', 'lc', 'blank', 'typing_en'],
+        2: ['blank', 'lc', 'typing_ko', 'blank', 'lc', 'typing_en', 'blank', 'lc', 'typing_ko', 'typing_en'],
+        3: ['typing_en', 'lc', 'blank', 'typing_en', 'typing_ko', 'lc', 'typing_en', 'blank', 'lc', 'typing_en']
       },
-      mockPattern: ['blank', 'lc', 'blank', 'meaning', 'lc'],
-      tipDirective: '토익 Part 5/7 기출 관점에서 빈출 전치사·동사 짝꿍(콜로케이션)과 토익 단골 혼동어(유사 철자·품사)를 우선 정리해 줘.',
-      sentenceDirective: '토익 Part 5~7 실전 비즈니스 이메일·사내 공지·회의·계약·출장 상황의 자연스러운 단문으로 작성해 줘.',
-      coachDirective: '토익 LC 순발력과 RC Part 5 품사·전치사·콜로케이션 함정 극복 관점에서 코칭해 줘.'
+      exampleStyle: 'ETS 토익 Part 5·6 비즈니스·오피스·안내문 기출 문체 (10~18단어, 해당 영단어의 원형 또는 자연스러운 활용형 필수 포함)',
+      coachDirective: '토익 LC 순발력과 RC Part 5 품사·콜로케이션 약점 극복 관점에서 코칭해 줘.'
     },
     '수능/내신': {
       tag: '문맥 빈칸 · 다의어 · 서술형',
       quizPatterns: {
-        1: ['meaning', 'blank', 'meaning', 'blank', 'meaning', 'lc', 'blank', 'meaning', 'blank', 'meaning'],
-        2: ['blank', 'meaning', 'blank', 'typing', 'meaning', 'blank', 'meaning', 'blank', 'typing', 'meaning'],
-        3: ['typing', 'blank', 'typing', 'meaning', 'typing', 'blank', 'typing', 'blank', 'typing', 'meaning']
+        1: ['meaning', 'blank', 'meaning', 'typing_ko', 'lc', 'blank', 'meaning', 'blank', 'typing_ko', 'typing_en'],
+        2: ['blank', 'typing_ko', 'blank', 'typing_en', 'lc', 'blank', 'typing_ko', 'blank', 'typing_en', 'meaning'],
+        3: ['typing_en', 'blank', 'typing_ko', 'typing_en', 'blank', 'typing_en', 'typing_ko', 'blank', 'typing_en', 'lc']
       },
-      mockPattern: ['blank', 'meaning', 'blank', 'meaning', 'typing'],
-      tipDirective: '수능 평가원·내신 관점에서 헷갈리기 쉬운 다의어(문맥별 뜻 변화)와 핵심 반의어·파생어를 중심으로 정리해 줘.',
-      sentenceDirective: '수능·평가원 독해 지문(인문·사회·과학·심리) 스타일의 논리적인 영어 문장으로 작성해 줘.',
-      coachDirective: '수능 문맥 추론(다의어)과 내신 서술형 철자 정확도 향상 관점에서 코칭해 줘.'
+      exampleStyle: '한국 평가원 수능·모의고사 독해 지문 문체 (논리적·학술적 문장, 12~20단어, 해당 영단어 필수 포함)',
+      coachDirective: '수능 문맥 추론과 내신 서술형 철자·뜻 정확도 향상 관점에서 코칭해 줘.'
     },
     '토플/아이엘츠': {
-      tag: '학술 문맥 · 동의어 · 받아쓰기',
+      tag: '학술 문맥 · 청취 · 철자',
       quizPatterns: {
-        1: ['blank', 'meaning', 'lc', 'blank', 'meaning', 'lc', 'blank', 'meaning', 'lc', 'blank'],
-        2: ['blank', 'lc', 'typing', 'blank', 'meaning', 'lc', 'typing', 'blank', 'lc', 'typing'],
-        3: ['typing', 'lc', 'blank', 'typing', 'lc', 'typing', 'lc', 'blank', 'typing', 'lc']
+        1: ['meaning', 'blank', 'lc', 'meaning', 'blank', 'lc', 'typing_ko', 'blank', 'lc', 'typing_en'],
+        2: ['blank', 'lc', 'typing_en', 'blank', 'typing_ko', 'lc', 'typing_en', 'blank', 'lc', 'typing_ko'],
+        3: ['typing_en', 'lc', 'blank', 'typing_en', 'lc', 'typing_ko', 'typing_en', 'blank', 'lc', 'typing_en']
       },
-      mockPattern: ['blank', 'lc', 'meaning', 'typing', 'blank'],
-      tipDirective: 'TOEFL/IELTS 고득점 관점에서 필수 영어 동의어(Paraphrasing) 2개와 라틴·그리스 어근/접두사를 중심으로 정리해 줘.',
-      sentenceDirective: 'TOEFL/IELTS 아카데믹 리딩·렉처(과학·역사·환경·경제) 스타일의 학술 문장으로 작성해 줘.',
-      coachDirective: '아카데믹 패러프레이징(동의어 치환)과 IELTS 리스닝 받아쓰기 정확도 관점에서 코칭해 줘.'
+      exampleStyle: 'TOEFL/IELTS Academic Reading·Lecture 기출 스타일 (학술·사회·과학 문맥, 12~20단어, 해당 영단어 필수 포함)',
+      coachDirective: '아카데믹 문맥 파악과 IELTS 리스닝 받아쓰기 정확도 관점에서 코칭해 줘.'
     },
     '비즈니스': {
       tag: '실무 청취 · 이메일 · 협상',
       quizPatterns: {
-        1: ['lc', 'blank', 'meaning', 'lc', 'blank', 'meaning', 'lc', 'blank', 'lc', 'meaning'],
-        2: ['blank', 'lc', 'typing', 'blank', 'lc', 'blank', 'lc', 'typing', 'blank', 'lc'],
-        3: ['lc', 'typing', 'blank', 'lc', 'typing', 'lc', 'blank', 'typing', 'lc', 'typing']
+        1: ['lc', 'meaning', 'blank', 'lc', 'typing_ko', 'blank', 'lc', 'meaning', 'blank', 'typing_en'],
+        2: ['lc', 'blank', 'typing_ko', 'lc', 'typing_en', 'blank', 'lc', 'typing_ko', 'blank', 'typing_en'],
+        3: ['lc', 'typing_en', 'blank', 'lc', 'typing_en', 'typing_ko', 'lc', 'blank', 'typing_en', 'lc']
       },
-      mockPattern: ['lc', 'blank', 'meaning', 'lc', 'blank'],
-      tipDirective: '실무 영어 관점에서 이메일·회의·협상에서 바로 쓰는 핵심 청크 표현과 격식(뉘앙스) 차이를 정리해 줘.',
-      sentenceDirective: '실제 글로벌 사내 이메일·화상회의·프레젠테이션·클라이언트 협상 상황의 실무 문장으로 작성해 줘.',
-      coachDirective: '실무 리스닝 즉각 반응력과 이메일·미팅 출력 표현력 향상 관점에서 코칭해 줘.'
+      exampleStyle: '글로벌 비즈니스 이메일·회의·협상 실무 문체 (10~18단어, 해당 영단어 필수 포함)',
+      coachDirective: '실무 리스닝 즉각 반응력과 이메일·미팅 어휘 출력 정확도 관점에서 코칭해 줘.'
     },
     '기타': {
       tag: '균형 어휘 · 문맥 암기',
       quizPatterns: {
-        1: ['meaning', 'blank', 'lc', 'meaning', 'blank', 'lc', 'meaning', 'blank', 'lc', 'meaning'],
-        2: ['blank', 'lc', 'meaning', 'blank', 'lc', 'meaning', 'blank', 'lc', 'meaning', 'blank'],
-        3: ['typing', 'lc', 'typing', 'lc', 'typing', 'lc', 'typing', 'lc', 'typing', 'lc']
+        1: ['meaning', 'lc', 'blank', 'meaning', 'lc', 'blank', 'typing_ko', 'meaning', 'blank', 'typing_en'],
+        2: ['blank', 'lc', 'typing_ko', 'blank', 'lc', 'typing_en', 'blank', 'typing_ko', 'lc', 'typing_en'],
+        3: ['typing_en', 'lc', 'blank', 'typing_ko', 'typing_en', 'lc', 'typing_en', 'blank', 'typing_ko', 'typing_en']
       },
-      mockPattern: ['blank', 'meaning', 'lc'],
-      tipDirective: '한국어 학습자가 한 번에 기억할 수 있는 직관적인 어원·연상법과 일상 활용 짝꿍 표현을 정리해 줘.',
-      sentenceDirective: '일상과 실용 독해에서 자연스럽게 쓰이는 명확한 영어 예문으로 작성해 줘.',
+      exampleStyle: '자연스럽고 실용적인 현대 영어 문장 (10~17단어, 해당 영단어 필수 포함)',
       coachDirective: '단기 기억을 장기 기억으로 전환하는 균형 잡힌 복습 루틴 관점에서 코칭해 줘.'
     }
   };
@@ -189,25 +188,6 @@
 
   const normDay = (d) => String(d == null ? 'DAY 1' : d).trim() || 'DAY 1';
 
-  const normTypingAnswer = (s) => String(s == null ? '' : s)
-    .trim()
-    .toLowerCase()
-    .replace(/[-_]+/g, ' ')
-    .replace(/\s+/g, ' ');
-
-  /** Format typing hint accurately for both single words and multi-word phrases */
-  const formatTypingHint = (word) => {
-    const clean = String(word || '').trim();
-    if (!clean) return '';
-    const tokens = clean.split(/\s+/);
-    const letterCount = clean.replace(/[\s-]+/g, '').length;
-    if (tokens.length > 1) {
-      const masked = tokens.map(t => (t[0] || '') + '_'.repeat(Math.max(1, Math.min(4, t.length - 1)))).join(' ');
-      return `${masked} (${tokens.length}단어 · ${letterCount}글자)`;
-    }
-    return `${clean[0] || ''}___ (${letterCount}글자)`;
-  };
-
   const localDateKey = (date = new Date()) => {
     const y = date.getFullYear();
     const m = String(date.getMonth() + 1).padStart(2, '0');
@@ -232,6 +212,304 @@
     return a;
   };
 
+  const normTypingAnswer = (s) => String(s == null ? '' : s)
+    .trim()
+    .toLowerCase()
+    .replace(/[-_]+/g, ' ')
+    .replace(/\s+/g, ' ');
+
+  const formatTypingHint = (word, hideFirst = false) => {
+    const clean = String(word || '').trim();
+    if (!clean) return '';
+    const tokens = clean.split(/\s+/);
+    const letterCount = clean.replace(/[\s-]+/g, '').length;
+    if (hideFirst) {
+      if (tokens.length > 1) {
+        return `${tokens.map(t => '_'.repeat(Math.max(2, Math.min(4, t.length)))).join(' ')} (${tokens.length}단어 · ${letterCount}글자)`;
+      }
+      return `____ (${letterCount}글자)`;
+    }
+    if (tokens.length > 1) {
+      const masked = tokens.map(t => (t[0] || '') + '_'.repeat(Math.max(1, Math.min(4, t.length - 1)))).join(' ');
+      return `${masked} (${tokens.length}단어 · ${letterCount}글자)`;
+    }
+    return `${clean[0] || ''}___ (${letterCount}글자)`;
+  };
+
+  /* =========================================================================
+     POS TAG EXTRACTION & KOREAN MEANING DIRECT-TYPING CHECKER
+     ========================================================================= */
+  const POS_PREFIX_RE = /^\s*(?:\[|\()?(phr|phrasal|id|idiom|vt|vi|v|adj|a|adv|ad|prep|conj|pron|n|명사|명|동사|동|형용사|형|부사|부|전치사|전|접속사|접|숙어)(?:\]|\)|\.)?(?:\s+|(?=[가-힣]))/i;
+  const POS_NORM_MAP = {
+    n: 'n', '명': 'n', '명사': 'n',
+    v: 'v', vt: 'v', vi: 'v', '동': 'v', '동사': 'v',
+    adj: 'adj', a: 'adj', '형': 'adj', '형용사': 'adj',
+    adv: 'adv', ad: 'adv', '부': 'adv', '부사': 'adv',
+    phr: 'phr', phrasal: 'phr', id: 'phr', idiom: 'phr', '숙어': 'phr',
+    prep: 'prep', '전': 'prep', '전치사': 'prep',
+    conj: 'conj', '접': 'conj', '접속사': 'conj',
+    pron: 'pron'
+  };
+
+  const extractPosTag = (meaning) => {
+    const m = String(meaning || '').match(POS_PREFIX_RE);
+    if (!m) return '';
+    return POS_NORM_MAP[m[1].toLowerCase()] || m[1].toLowerCase();
+  };
+
+  const stripPosTag = (meaning) => String(meaning || '').replace(POS_PREFIX_RE, '').trim();
+
+  const KO_VERB_END_RE = /(하다|되다|이다|시키다|스럽다|롭다|적인|하는|되는|한|된|함|됨|기|다|적)$/;
+  const normKoMeaningStem = (s) => {
+    let t = String(s || '')
+      .trim()
+      .toLowerCase()
+      .replace(/[~·….,!?;:'"()[\]{}]/g, '')
+      .replace(/\s+/g, '');
+    if (t.length >= 3) {
+      const stripped = t.replace(KO_VERB_END_RE, '');
+      if (stripped.length >= 2) t = stripped;
+    }
+    return t;
+  };
+
+  /**
+   * Grade direct Korean meaning input flexibly:
+   * Strips POS tags & optional parenthetical notes, matches any comma/semicolon/slash gloss,
+   * and normalizes Korean verbal/adjectival endings ("제출" == "제출하다").
+   */
+  const checkKoreanMeaningInput = (userInput, targetMeaning) => {
+    const rawUser = String(userInput || '').trim();
+    if (!rawUser) return false;
+    const uFull = rawUser.replace(/\s+/g, '').toLowerCase();
+    const uStem = normKoMeaningStem(rawUser);
+    if (!uStem) return false;
+
+    const base = stripPosTag(targetMeaning);
+    const segments = base.split(/[,;/]/).map(x => x.trim()).filter(Boolean);
+    const candidates = new Set();
+
+    for (const seg of segments) {
+      const cleanSeg = stripPosTag(seg);
+      const noParen = cleanSeg.replace(/\([^)]*\)/g, '').trim();
+      const withParenText = cleanSeg.replace(/[()]/g, '').trim();
+      [cleanSeg, noParen, withParenText].forEach(c => {
+        if (!c) return;
+        candidates.add(c.replace(/\s+/g, '').toLowerCase());
+        const st = normKoMeaningStem(c);
+        if (st) candidates.add(st);
+      });
+    }
+
+    if (candidates.has(uFull) || candidates.has(uStem)) return true;
+
+    // Allow close containment for 2+ char stems (e.g. user types "수용하다" vs "수용하다(받아들이다)")
+    for (const cand of candidates) {
+      if (cand.length >= 2 && uStem.length >= 2) {
+        if (cand === uStem) return true;
+        if (uFull.length >= 2 && cand.length >= 2 && (uStem === normKoMeaningStem(cand))) return true;
+      }
+    }
+    return false;
+  };
+
+  /* =========================================================================
+     5-STATE MASTERY TRANSITION ENGINE
+     Unseen (isolated initial state) | Active ladder: weak(0) < familiar(1) < proficient(2) < mastered(3)
+     - First-day mastered is impossible (requires different day + upper difficulty)
+     - Wrong: unseen -> -1 (weak), familiar/proficient -> -2 (weak), mastered -> -2 (familiar)
+     ========================================================================= */
+  const normalizeWordStatus = (rawStatus) => {
+    if (rawStatus === 'learning') return 'familiar';
+    if (MASTERY_META[rawStatus]) return rawStatus;
+    return 'unseen';
+  };
+
+  const applyWordOutcome = (curStat, isCorrect, quizType = 'meaning', todayKey = localDateKey()) => {
+    const prev = curStat ? { ...curStat } : { status: 'unseen', wrongCount: 0, streak: 0 };
+    const status = normalizeWordStatus(prev.status);
+    const diff = QUIZ_DIFFICULTY[quizType] || 1;
+    const isUpper = diff >= 3; // blank, sentence_bank, sentence_lc_bank, typing_ko, typing_en
+    const firstLearnedAt = prev.firstLearnedAt || todayKey;
+
+    if (isCorrect) {
+      const nextStreak = (prev.streak || 0) + 1;
+      let nextStatus = status;
+
+      if (isUpper) {
+        if (status === 'unseen' || status === 'weak' || status === 'familiar') {
+          nextStatus = 'proficient';
+        } else if (status === 'proficient') {
+          // Cannot reach Mastered on the very first day the word was learned
+          nextStatus = (firstLearnedAt !== todayKey) ? 'mastered' : 'proficient';
+        } else {
+          nextStatus = 'mastered';
+        }
+      } else {
+        // Lower difficulty (meaning / lc): caps at familiar
+        if (status === 'unseen' || status === 'weak') {
+          nextStatus = 'familiar';
+        } else {
+          nextStatus = status;
+        }
+      }
+
+      return {
+        status: nextStatus,
+        wrongCount: prev.wrongCount || 0,
+        streak: nextStreak,
+        firstLearnedAt,
+        lastReviewedAt: todayKey,
+        graduated: status === 'weak' && nextStatus !== 'weak'
+      };
+    }
+
+    // Wrong / timeout outcome:
+    // unseen -> 1 step down -> weak(0)
+    // weak(0) -> stays weak(0)
+    // familiar(1) / proficient(2) -> 2 steps down (clamped at 0) -> weak(0)
+    // mastered(3) -> 2 steps down -> familiar(1)
+    let nextStatus = 'weak';
+    if (status === 'unseen' || status === 'weak') {
+      nextStatus = 'weak';
+    } else {
+      const curRank = MASTERY_META[status]?.rank ?? 0;
+      const nextRank = Math.max(0, curRank - 2);
+      nextStatus = RANK_TO_STATUS[nextRank] || 'weak';
+    }
+
+    return {
+      status: nextStatus,
+      wrongCount: (prev.wrongCount || 0) + 1,
+      streak: 0,
+      firstLearnedAt,
+      lastReviewedAt: todayKey,
+      graduated: false
+    };
+  };
+
+  /* =========================================================================
+     DUOLINGO-STYLE WORD BANK CHUNK BUILDER (3 Difficulty Tiers + Smart Distractors)
+     Easy (1회독): 3~4 answer chunks + 3~4 distractors
+     Medium (2회독): 5~6 answer chunks + 5~6 distractors
+     Hard (3회독+): 7~8 answer chunks + 6~7 distractors (max 16 total chips)
+     ========================================================================= */
+  const WORD_BANK_TIERS = {
+    easy: { label: '쉬움', minChunks: 3, maxChunks: 4, minDist: 3, maxDist: 4, maxTotal: 9 },
+    medium: { label: '보통', minChunks: 5, maxChunks: 6, minDist: 5, maxDist: 6, maxTotal: 13 },
+    hard: { label: '어려움', minChunks: 7, maxChunks: 8, minDist: 6, maxDist: 7, maxTotal: 16 }
+  };
+
+  const getRoundBankDifficulty = (round = 1) => (round >= 3 ? 'hard' : round === 2 ? 'medium' : 'easy');
+
+  const splitKoreanIntoChunks = (koreanSentence, minChunks, maxChunks) => {
+    const cleaned = String(koreanSentence || '')
+      .trim()
+      .replace(/[.!?。]+$/, '')
+      .replace(/\s+/g, ' ');
+    if (!cleaned) return [];
+    let tokens = cleaned.split(' ').filter(Boolean);
+    if (tokens.length <= maxChunks) {
+      // If very short sentence (e.g., 2 words), split longest word with comma/particle only if natural, else keep tokens
+      return tokens;
+    }
+
+    // Greedily merge the shortest adjacent pair to preserve natural Korean meaning phrases
+    while (tokens.length > maxChunks) {
+      let bestIdx = 0;
+      let bestScore = Infinity;
+      for (let i = 0; i < tokens.length - 1; i++) {
+        const pairLen = tokens[i].length + tokens[i + 1].length;
+        // Prefer merging modifier/short particle phrases
+        const score = pairLen + (tokens[i].length <= 2 ? -1.5 : 0);
+        if (score < bestScore) {
+          bestScore = score;
+          bestIdx = i;
+        }
+      }
+      tokens.splice(bestIdx, 2, `${tokens[bestIdx]} ${tokens[bestIdx + 1]}`);
+    }
+    return tokens;
+  };
+
+  const getLastHangulChar = (text) => {
+    const m = String(text || '').replace(/[^가-힣]/g, '');
+    return m ? m[m.length - 1] : '';
+  };
+
+  const buildWordBankQuestion = (targetWordObj, bookWords, difficulty = 'easy') => {
+    const tier = WORD_BANK_TIERS[difficulty] || WORD_BANK_TIERS.easy;
+    const rawTranslation = String(targetWordObj?.translation || '').trim();
+    const answerChunks = splitKoreanIntoChunks(rawTranslation, tier.minChunks, tier.maxChunks);
+    if (!answerChunks.length) return null;
+
+    const answerSet = new Set(answerChunks.map(c => c.toLowerCase()));
+    const answerEndings = new Set(answerChunks.map(getLastHangulChar).filter(Boolean));
+
+    // Gather distractor chunks from other words (same DAY prioritized, then other DAYs)
+    const sameDayOthers = (bookWords || []).filter(w => w.id !== targetWordObj.id && w.day === targetWordObj.day && w.translation && w.translation.trim());
+    const otherDayOthers = (bookWords || []).filter(w => w.id !== targetWordObj.id && w.day !== targetWordObj.day && w.translation && w.translation.trim());
+
+    const collectPool = (list) => {
+      const out = [];
+      for (const w of shuffle(list)) {
+        const chs = splitKoreanIntoChunks(w.translation, tier.minChunks, tier.maxChunks);
+        for (const c of chs) {
+          const low = c.toLowerCase();
+          if (!c || answerSet.has(low)) continue;
+          out.push(c);
+        }
+      }
+      return out;
+    };
+
+    const rawCandidates = [...collectPool(sameDayOthers), ...collectPool(otherDayOthers)];
+    const uniqueCandidates = [];
+    const seenCand = new Set();
+    for (const c of rawCandidates) {
+      const low = c.toLowerCase();
+      if (seenCand.has(low)) continue;
+      seenCand.add(low);
+      uniqueCandidates.push(c);
+    }
+
+    // Prioritize tricky distractors sharing the same Korean particle/ending character!
+    const similarEnding = [];
+    const normalDistractors = [];
+    for (const c of uniqueCandidates) {
+      const last = getLastHangulChar(c);
+      if (last && answerEndings.has(last)) similarEnding.push(c);
+      else normalDistractors.push(c);
+    }
+
+    const desiredDist = Math.min(
+      tier.maxDist,
+      Math.max(tier.minDist, Math.min(tier.maxTotal - answerChunks.length, tier.maxDist))
+    );
+    const maxAllowedDist = Math.max(2, Math.min(desiredDist, tier.maxTotal - answerChunks.length));
+    const distractors = [
+      ...shuffle(similarEnding).slice(0, Math.ceil(maxAllowedDist * 0.65)),
+      ...shuffle(normalDistractors)
+    ].slice(0, maxAllowedDist);
+
+    const poolItems = shuffle([
+      ...answerChunks.map((text, idx) => ({ id: `a_${idx}`, text, isAnswer: true })),
+      ...distractors.map((text, idx) => ({ id: `d_${idx}`, text, isAnswer: false }))
+    ]);
+
+    return {
+      difficulty,
+      difficultyLabel: tier.label,
+      correctOrder: answerChunks,
+      answerText: answerChunks.join(' '),
+      pool: poolItems,
+      selectedIds: []
+    };
+  };
+
+  /* =========================================================================
+     BLANK GENERATOR & TIMER VISUALS
+     ========================================================================= */
   const escapeRegex = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
   const makeBlank = (sentence, word) => {
@@ -300,45 +578,41 @@
   const showToast = (msg) => {
     const el = document.getElementById('toast');
     if (!el) return;
-    el.innerHTML = `${App.Icons ? App.Icons.check(15) : ''}<span>${esc(msg)}</span>`;
+    el.innerHTML = `<span class="toast-icon">${App.Icons ? App.Icons.check(15) : ''}</span><span class="toast-text">${esc(msg)}</span>`;
     el.classList.remove('hidden');
     if (toastTimer) clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.add('hidden'), 2600);
+    toastTimer = setTimeout(() => el.classList.add('hidden'), 2800);
   };
 
-  const copyText = (text, msg = '복사되었습니다') => {
-    const el = document.getElementById('copy-helper');
-    if (el) {
-      el.value = text;
-      el.select();
-      try {
-        if (document.execCommand('copy')) { showToast(msg); return; }
-      } catch {}
-    }
-    try {
-      navigator.clipboard?.writeText(text)
-        .then(() => showToast(msg))
-        .catch(() => showToast('복사에 실패했습니다'));
-    } catch {
-      showToast('복사에 실패했습니다');
-    }
-  };
-
-  /* Multi-Accent TTS Engine (US / UK / AU / Random for TOEIC LC) */
+  /* =========================================================================
+     DEVICE-AWARE MULTI-ACCENT TTS ENGINE
+     Inspects speechSynthesis.getVoices() to disable unsupported accent buttons
+     ========================================================================= */
   let cachedVoices = [];
+  let voicesLoadedOnce = false;
+
   const refreshVoices = () => {
     try {
       if ('speechSynthesis' in window && typeof window.speechSynthesis.getVoices === 'function') {
         const v = window.speechSynthesis.getVoices();
-        if (Array.isArray(v) && v.length) cachedVoices = v;
+        if (Array.isArray(v) && v.length) {
+          cachedVoices = v;
+          voicesLoadedOnce = true;
+        }
       }
     } catch {}
   };
+
   try {
     if ('speechSynthesis' in window) {
       refreshVoices();
       if ('onvoiceschanged' in window.speechSynthesis) {
-        window.speechSynthesis.onvoiceschanged = refreshVoices;
+        window.speechSynthesis.onvoiceschanged = () => {
+          refreshVoices();
+          if (App.UI && typeof App.UI.render === 'function' && (App.State?.roundPopoverOpen || App.State?.mobileMenuOpen)) {
+            App.UI.render();
+          }
+        };
       }
     }
   } catch {}
@@ -351,6 +625,22 @@
       || cachedVoices.find(v => (v.lang || '').toLowerCase().replace('_', '-') === target)
       || cachedVoices.find(v => (v.lang || '').toLowerCase().startsWith(target))
       || null;
+  };
+
+  const getSupportedBaseAccents = () => {
+    if (!('speechSynthesis' in window)) return [];
+    refreshVoices();
+    if (!voicesLoadedOnce && !cachedVoices.length) {
+      // Voices not populated yet: conservatively report only en-US until voiceschanged fires
+      return ['en-US'];
+    }
+    return ['en-US', 'en-GB', 'en-AU'].filter(lang => !!pickVoiceForLang(lang));
+  };
+
+  const isAccentSupported = (accentId) => {
+    const supported = getSupportedBaseAccents();
+    if (accentId === 'random') return supported.length >= 2;
+    return supported.includes(accentId);
   };
 
   const getAccentLabel = (accentId) => {
@@ -366,11 +656,18 @@
   const speak = (text, rate = 1.0, accentOverride = null) => {
     try {
       if (!('speechSynthesis' in window) || !text) return null;
+      const supported = getSupportedBaseAccents();
       const pref = accentOverride || App.State?.store?.settings?.ttsAccent || 'en-US';
-      const pool = ['en-US', 'en-GB', 'en-AU'];
-      const chosenLang = pref === 'random'
-        ? pool[Math.floor(Math.random() * pool.length)]
-        : (pool.includes(pref) ? pref : 'en-US');
+
+      let chosenLang = 'en-US';
+      if (pref === 'random') {
+        const pool = supported.length ? supported : ['en-US'];
+        chosenLang = pool[Math.floor(Math.random() * pool.length)];
+      } else if (supported.includes(pref)) {
+        chosenLang = pref;
+      } else if (supported.length) {
+        chosenLang = supported[0];
+      }
 
       window.speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(text);
@@ -391,75 +688,72 @@
 
   const createSampleBook = () => ({
     id: 'book_ets_sample',
-    name: 'ETS 토익 필수 보카 · 샘플',
+    name: 'ETS 토익 필수 보카 (샘플)',
     purpose: '토익',
     currentRound: 1,
     lastStudiedDay: null,
-    dayOrder: ['DAY 1', 'DAY 2', 'DAY 3'],
+    dayOrder: ['DAY 1', 'DAY 2'],
     dayProgress: {},
     wordStats: {},
     memos: {},
     bookmarks: {},
-    aiTips: {},
-    daySentences: {},
+    dailySnapshots: {},
     lastAiReport: null,
     history: [],
     words: [
-      { id: 't1_1', day: 'DAY 1', word: 'submit', meaning: '제출하다', example: 'All applicants must submit their resumes by Friday.', translation: '모든 지원자는 금요일까지 이력서를 제출해야 한다.' },
-      { id: 't1_2', day: 'DAY 1', word: 'revise', meaning: '수정하다, 변경하다', example: 'The team had to revise the project schedule.', translation: '팀은 프로젝트 일정을 수정해야 했다.' },
-      { id: 't1_3', day: 'DAY 1', word: 'postpone', meaning: '연기하다, 미루다', example: 'We had to postpone the outdoor event due to rain.', translation: '비 때문에 야외 행사를 연기해야 했다.' },
-      { id: 't1_4', day: 'DAY 1', word: 'confirm', meaning: '확인하다', example: 'Please call the front desk to confirm your reservation.', translation: '예약을 확인하려면 프런트에 전화해 주세요.' },
-      { id: 't1_5', day: 'DAY 1', word: 'agenda', meaning: '안건, 의제', example: 'Please review the meeting agenda before we begin.', translation: '시작하기 전에 회의 안건을 검토해 주세요.' },
-      { id: 't1_6', day: 'DAY 1', word: 'supervisor', meaning: '상사, 감독관', example: 'Ask your immediate supervisor before taking time off.', translation: '휴가를 내기 전에 직속 상사에게 문의하세요.' },
-      { id: 't1_7', day: 'DAY 1', word: 'attend', meaning: '참석하다', example: 'All new employees are required to attend the orientation.', translation: '모든 신입사원은 오리엔테이션에 참석해야 한다.' },
-      { id: 't1_8', day: 'DAY 1', word: 'applicant', meaning: '지원자', example: 'Each applicant will be interviewed by the manager.', translation: '각 지원자는 매니저와 면접을 볼 것이다.' },
-      { id: 't1_9', day: 'DAY 1', word: 'department', meaning: '부서', example: 'The marketing department is located on the fourth floor.', translation: '마케팅 부서는 4층에 위치해 있다.' },
-      { id: 't1_10', day: 'DAY 1', word: 'schedule', meaning: '일정을 잡다; 일정', example: 'Let us schedule a brief meeting for Tuesday morning.', translation: '화요일 오전에 짧은 회의를 잡읍시다.' },
-
-      { id: 't2_1', day: 'DAY 2', word: 'complimentary', meaning: '무료의', example: 'Hotel guests receive complimentary breakfast every morning.', translation: '호텔 투숙객은 매일 아침 무료 조식을 제공받는다.' },
-      { id: 't2_2', day: 'DAY 2', word: 'eligible', meaning: '자격이 있는', example: 'Full-time staff are eligible for the health benefit.', translation: '정규직 직원은 건강 복지 혜택을 받을 자격이 있다.' },
-      { id: 't2_3', day: 'DAY 2', word: 'accommodate', meaning: '수용하다, 편의를 도모하다', example: 'The conference hall can accommodate up to 200 guests.', translation: '회의장은 최대 200명의 손님을 수용할 수 있다.' },
-      { id: 't2_4', day: 'DAY 2', word: 'implement', meaning: '시행하다, 실행하다', example: 'Management will implement a new safety policy next month.', translation: '경영진은 다음 달 새로운 안전 정책을 시행할 것이다.' },
-      { id: 't2_5', day: 'DAY 2', word: 'budget', meaning: '예산', example: 'The project was completed strictly within our budget.', translation: '그 프로젝트는 우리 예산 내에서 엄격히 완료되었다.' },
-      { id: 't2_6', day: 'DAY 2', word: 'deadline', meaning: '마감 기한', example: 'We worked overtime to meet the project deadline.', translation: '우리는 프로젝트 마감 기한을 맞추기 위해 야근했다.' },
-      { id: 't2_7', day: 'DAY 2', word: 'notify', meaning: '알리다, 통지하다', example: 'We will notify you as soon as your order ships.', translation: '주문이 발송되는 대로 알려드리겠습니다.' },
-      { id: 't2_8', day: 'DAY 2', word: 'evaluate', meaning: '평가하다', example: 'Managers evaluate employee performance twice a year.', translation: '매니저들은 1년에 두 번 직원 성과를 평가한다.' },
-      { id: 't2_9', day: 'DAY 2', word: 'approve', meaning: '승인하다', example: 'The committee will approve the budget proposal today.', translation: '위원회는 오늘 예산 제안서를 승인할 것이다.' },
-      { id: 't2_10', day: 'DAY 2', word: 'register', meaning: '등록하다', example: 'Participants can register for the workshop online.', translation: '참가자들은 온라인으로 워크숍에 등록할 수 있다.' },
-
-      { id: 't3_1', day: 'DAY 3', word: 'purchase', meaning: '구매하다; 구매', example: 'Customers who purchase two items receive a free gift.', translation: '두 품목을 구매하는 고객은 무료 사은품을 받는다.' },
-      { id: 't3_2', day: 'DAY 3', word: 'refund', meaning: '환불; 환불하다', example: 'You may request a full refund within fourteen days.', translation: '14일 이내에 전액 환불을 요청할 수 있다.' },
-      { id: 't3_3', day: 'DAY 3', word: 'receipt', meaning: '영수증', example: 'Keep your original receipt in case you need an exchange.', translation: '교환이 필요할 경우에 대비해 원본 영수증을 보관하세요.' },
-      { id: 't3_4', day: 'DAY 3', word: 'invoice', meaning: '송장, 청구서', example: 'Payment is due within thirty days of the invoice date.', translation: '결제는 청구서 발행일로부터 30일 이내에 해야 한다.' },
-      { id: 't3_5', day: 'DAY 3', word: 'deliver', meaning: '배달하다, 전달하다', example: 'The courier will deliver the package before noon.', translation: '택배 기사는 정오 전에 소포를 배달할 것이다.' },
-      { id: 't3_6', day: 'DAY 3', word: 'warehouse', meaning: '창고', example: 'All extra supplies are stored in the main warehouse.', translation: '모든 여분 비품은 중앙 창고에 보관된다.' },
-      { id: 't3_7', day: 'DAY 3', word: 'inventory', meaning: '재고', example: 'The store checks its inventory at the end of every month.', translation: '그 매장은 매달 말에 재고를 확인한다.' },
-      { id: 't3_8', day: 'DAY 3', word: 'contract', meaning: '계약, 계약서', example: 'Both parties signed the two-year service contract.', translation: '양측은 2년 서비스 계약서에 서명했다.' },
-      { id: 't3_9', day: 'DAY 3', word: 'negotiate', meaning: '협상하다', example: 'Our director will negotiate a better price with the supplier.', translation: '우리 이사는 공급업체와 더 나은 가격을 협상할 것이다.' },
-      { id: 't3_10', day: 'DAY 3', word: 'efficient', meaning: '효율적인', example: 'The new software provides a more efficient way to track sales.', translation: '새 소프트웨어는 매출을 추적할 더 효율적인 방법을 제공한다.' }
+      { id: 's1', day: 'DAY 1', word: 'submit', meaning: 'v. 제출하다', example: 'All applicants must submit their resumes by Friday.', translation: '모든 지원자는 금요일까지 이력서를 제출해야 한다.' },
+      { id: 's2', day: 'DAY 1', word: 'confirm', meaning: 'v. 확인하다', example: 'Please confirm your attendance at the meeting.', translation: '회의 참석 여부를 확인해 주세요.' },
+      { id: 's3', day: 'DAY 1', word: 'postpone', meaning: 'v. 연기하다', example: 'We had to postpone the launch due to bad weather.', translation: '악천후로 인해 출시를 연기해야 했다.' },
+      { id: 's4', day: 'DAY 1', word: 'accommodate', meaning: 'v. 수용하다', example: 'The conference hall can accommodate up to 300 guests.', translation: '회의장은 최대 300명의 손님을 수용할 수 있다.' },
+      { id: 's5', day: 'DAY 1', word: 'eligible', meaning: 'adj. 자격이 있는', example: 'Full-time staff are eligible for health benefits.', translation: '정규직 직원은 건강보험 혜택을 받을 자격이 있다.' },
+      { id: 's6', day: 'DAY 1', word: 'deadline', meaning: 'n. 마감 기한', example: 'We worked overtime to meet the project deadline.', translation: '우리는 프로젝트 마감 기한을 맞추기 위해 야근했다.' },
+      { id: 's7', day: 'DAY 1', word: 'negotiate', meaning: 'v. 협상하다', example: 'They will negotiate the final terms tomorrow.', translation: '그들은 내일 최종 조건을 협상할 것이다.' },
+      { id: 's8', day: 'DAY 1', word: 'receipt', meaning: 'n. 영수증', example: 'Keep your original receipt for a full refund.', translation: '전액 환불을 위해 영수증 원본을 보관하세요.' },
+      { id: 's9', day: 'DAY 1', word: 'mandatory', meaning: 'adj. 의무적인', example: 'Safety training is mandatory for all new hires.', translation: '안전 교육은 모든 신입 사원에게 의무적이다.' },
+      { id: 's10', day: 'DAY 1', word: 'revise', meaning: 'v. 수정하다', example: 'Please revise the draft before sending it to the client.', translation: '고객에게 보내기 전에 초안을 수정해 주세요.' },
+      { id: 's11', day: 'DAY 2', word: 'implement', meaning: 'v. 시행하다', example: 'The company will implement a new remote work policy.', translation: '회사는 새로운 원격 근무 정책을 시행할 것이다.' },
+      { id: 's12', day: 'DAY 2', word: 'allocate', meaning: 'v. 배정하다', example: 'We need to allocate more budget to marketing.', translation: '마케팅에 더 많은 예산을 배정해야 한다.' },
+      { id: 's13', day: 'DAY 2', word: 'inventory', meaning: 'n. 재고', example: 'Staff will check the warehouse inventory tonight.', translation: '직원들이 오늘 밤 창고 재고를 점검할 것이다.' },
+      { id: 's14', day: 'DAY 2', word: 'renovate', meaning: 'v. 개조하다', example: 'The hotel plans to renovate its main lobby.', translation: '호텔은 메인 로비를 개조할 계획이다.' },
+      { id: 's15', day: 'DAY 2', word: 'tentative', meaning: 'adj. 잠정적인', example: 'This is a tentative schedule subject to change.', translation: '이것은 변경될 수 있는 잠정 일정이다.' },
+      { id: 's16', day: 'DAY 2', word: 'complimentary', meaning: 'adj. 무료의', example: 'Guests receive complimentary breakfast every morning.', translation: '투숙객은 매일 아침 무료 조식을 제공받는다.' },
+      { id: 's17', day: 'DAY 2', word: 'reimburse', meaning: 'v. 환급하다', example: 'The firm will reimburse all travel expenses.', translation: '회사는 모든 출장 경비를 환급해 줄 것이다.' },
+      { id: 's18', day: 'DAY 2', word: 'comply', meaning: 'v. 준수하다', example: 'All factories must comply with safety standards.', translation: '모든 공장은 안전 기준을 준수해야 한다.' },
+      { id: 's19', day: 'DAY 2', word: 'delegate', meaning: 'v. 위임하다', example: 'Good leaders know how to delegate tasks effectively.', translation: '좋은 리더는 업무를 효과적으로 위임하는 법을 안다.' },
+      { id: 's20', day: 'DAY 2', word: 'proficient', meaning: 'adj. 능숙한', example: 'Candidates should be proficient in data analysis.', translation: '지원자는 데이터 분석에 능숙해야 한다.' }
     ]
   });
 
   App.CFG = CFG;
-  App.APP_VERSION = APP_VERSION;
   App.PATCH_NOTES = PATCH_NOTES;
+  App.QUIZ_DIFFICULTY = QUIZ_DIFFICULTY;
+  App.MASTERY_META = MASTERY_META;
   App.PURPOSE_PROFILES = PURPOSE_PROFILES;
   App.Utils = {
     esc,
     normDay,
     normTypingAnswer,
     formatTypingHint,
+    extractPosTag,
+    stripPosTag,
+    checkKoreanMeaningInput,
+    normalizeWordStatus,
+    applyWordOutcome,
+    getRoundBankDifficulty,
+    splitKoreanIntoChunks,
+    buildWordBankQuestion,
     localDateKey,
     daysBetween,
     shuffle,
     makeBlank,
     getTimerVisual,
+    getPurposeProfile,
     showToast,
-    copyText,
-    speak,
+    getSupportedBaseAccents,
+    isAccentSupported,
     getAccentLabel,
     getAccentShort,
-    getPurposeProfile,
+    speak,
     createSampleBook
   };
 })();

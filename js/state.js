@@ -5,29 +5,29 @@
   const { CFG, Utils } = App;
 
   const createInitialFocusState = () => ({
-    mode: null,
+    mode: null, // 'day' | 'wrong' | 'bookmark' | 'aiFocus' | 'mock' | 'match'
     day: 'DAY 1',
-    step: 'scan',
-    // Step 1: Scan
+    step: 'scan', // 'scan' | 'quiz' | 'sentence' | 'match' | 'complete'
+    // Step 1: Word Browse (단어 보기) + Full Undo Stack
     scanItems: [],
     scanIdx: 0,
     scanRevealed: false,
-    scanUnknownIds: [],
     scanHistory: [],
     scanLastDone: false,
-    scanAiLoading: false,
-    // Step 2: Quiz / Mock / Wrong / Bookmark / AI Focus
+    // Step 2: DAY Quiz & 3-Type Mock Exam
     quizSets: [],
     setIdx: 0,
     qIdx: 0,
     qAnswered: false,
     qTypedValue: '',
-    quizMode: 'auto',
+    quizMode: 'auto', // 'auto' | 'blank' | 'lc' | 'typing'
     quizEndTs: 0,
     quizTotalMs: 0,
     quizFrozenRemainMs: 0,
     qFeedback: null,
-    qAiLoading: false,
+    qOverrideUsed: false,
+    qPrevStatSnapshot: null,
+    qAutoAdvancing: false,
     totalAnswered: 0,
     totalCorrect: 0,
     wrongItems: [],
@@ -35,13 +35,11 @@
     requeue: [],
     startTime: 0,
     sessionElapsedSec: 0,
-    // Step 3: Sentence
+    // Step 3: Sentence Training (Duolingo-style Word Bank)
     s3Items: [],
     s3Idx: 0,
-    s3Loading: false,
-    s3AiGrading: false,
-    s3Result: null,
-    s3UserInput: '',
+    s3Answered: false,
+    s3Ok: false,
     // Word Match (60s integrated countdown)
     matchPool: [],
     matchRoundPools: [],
@@ -52,6 +50,7 @@
     matchSelLeft: null,
     matchSelRight: null,
     matchMatchedIds: [],
+    matchEverMatchedIds: [],
     matchShakeIds: [],
     matchCombo: 0,
     matchMaxCombo: 0,
@@ -66,7 +65,7 @@
   });
 
   const State = {
-    store: { books: [], activityLog: {}, unsavedChanges: 0, lastBackupAt: null, settings: { ttsAccent: 'en-US' } },
+    store: { books: [], activityLog: {}, unsavedChanges: 0, lastBackupAt: null, settings: { ttsAccent: 'en-US', skipMastered: true } },
     view: 'library', // 'library' | 'book' | 'focus'
     activeBookId: null,
     activeTab: 'study', // 'study' | 'practice' | 'growth'
@@ -95,6 +94,8 @@
     chartExpanded: false,
 
     wordEditor: null,
+    exampleGenModal: null, // { day, missingCount, loading, progressText, errorText }
+    dismissedExampleDays: {},
 
     csv: {
       buffer: null,
@@ -103,6 +104,7 @@
       filename: '',
       name: '',
       purpose: '토익',
+      hasHeader: true,
       cols: { day: -1, word: 0, meaning: 1, example: -1, trans: -1 }
     },
     apiModal: {
@@ -116,13 +118,12 @@
       canForceSave: false
     },
 
-    /** Monotonic request tokens to discard stale async AI responses */
-    reqSeq: { tip: 0, grade: 0, sentences: 0, diagnosis: 0, apiTest: 0 },
+    reqSeq: { diagnosis: 0, apiTest: 0, exampleGen: 0 },
 
     focus: createInitialFocusState()
   };
 
-  /** Unified Timer & Debounce Controller (prevents orphaned timers on exit) */
+  /** Unified Timer & Debounce Controller */
   const Timers = {
     quiz: null,
     match: null,
@@ -137,12 +138,6 @@
       }, ms);
       this.timeouts.add(id);
       return id;
-    },
-
-    clearTimeout(id) {
-      if (id == null) return;
-      window.clearTimeout(id);
-      this.timeouts.delete(id);
     },
 
     scheduleMemoSave(fn, ms = 350) {
@@ -179,7 +174,7 @@
   };
 
   /* =========================================================================
-     DOMAIN SELECTORS & METRICS (Pure helpers shared by Engine & Views)
+     DOMAIN SELECTORS, EXAMPLE ELIGIBILITY & 7-DAY SNAPSHOT METRICS
      ========================================================================= */
   const getBook = () => State.store.books.find(b => b.id === State.activeBookId) || State.store.books[0];
 
@@ -193,52 +188,110 @@
     return rec;
   };
 
+  const hasValidExample = (w) => !!(w && w.example && w.example.trim().length > 0);
+  const hasValidSentencePair = (w) => !!(hasValidExample(w) && w.translation && w.translation.trim().length > 0);
+
+  /** Inspect example completeness for a given DAY */
+  const getDayExampleStats = (book, day) => {
+    if (!book) return { total: 0, withExample: 0, withBoth: 0, missingExample: 0, allHaveExample: false, allReadyForSentence: false };
+    const words = book.words.filter(w => w.day === day);
+    const total = words.length;
+    const withExample = words.filter(hasValidExample).length;
+    const withBoth = words.filter(hasValidSentencePair).length;
+    const missingExample = total - withExample;
+    return {
+      total,
+      withExample,
+      withBoth,
+      missingExample,
+      allHaveExample: total > 0 && missingExample === 0,
+      allReadyForSentence: total > 0 && withBoth === total
+    };
+  };
+
+  const getDayExampleWords = (book, day) => {
+    if (!book) return [];
+    return book.words.filter(w => w.day === day && hasValidSentencePair(w));
+  };
+
+  /** Check whether current quiz set contains at least one word eligible for sentence-blank mode */
+  const hasQuizBlankCandidates = (focus = State.focus) => {
+    const curSet = focus?.quizSets?.[focus.setIdx];
+    if (!curSet || !Array.isArray(curSet.items)) return false;
+    return curSet.items.some(it => !!Utils.makeBlank(it.wordObj?.example, it.wordObj?.word));
+  };
+
+  /** Mock Exam requires authentic example + translation (3 sentence-based modes) */
+  const getMockEligibleWords = (book, scope = State.mockScope) => {
+    if (!book) return [];
+    let pool = book.words;
+    if (scope === 'wrong') {
+      pool = book.words.filter(w => Utils.normalizeWordStatus(book.wordStats[w.id]?.status) === 'weak');
+    } else if (scope === 'bookmark') {
+      pool = book.words.filter(w => !!book.bookmarks?.[w.id]);
+    } else if (scope === 'learned') {
+      const learned = book.dayOrder.filter(d => Object.keys(book.dayProgress[d] || {}).length > 0);
+      pool = learned.length ? book.words.filter(w => learned.includes(w.day)) : [];
+    }
+    return pool.filter(hasValidSentencePair);
+  };
+
   const getDayStatus = (book, day) => {
     const rKey = `r${book.currentRound || 1}`;
     const rec = book.dayProgress[day]?.[rKey];
     if (!rec) return { code: 'unstarted', label: '미학습', badge: 'badge-muted' };
     if (rec.status === 'done') {
       const words = book.words.filter(w => w.day === day);
-      const hasWeak = words.some(w => book.wordStats[w.id]?.status === 'weak');
-      const hasUnseen = words.some(w => !book.wordStats[w.id] || book.wordStats[w.id].status === 'unseen');
-      if (words.length > 0 && (rec.bestAcc || 0) >= 90 && !hasWeak && !hasUnseen) {
+      const hasWeak = words.some(w => Utils.normalizeWordStatus(book.wordStats[w.id]?.status) === 'weak');
+      const hasUnseen = words.some(w => Utils.normalizeWordStatus(book.wordStats[w.id]?.status) === 'unseen');
+      const allMastered = words.length > 0 && words.every(w => Utils.normalizeWordStatus(book.wordStats[w.id]?.status) === 'mastered');
+      if (allMastered || (words.length > 0 && (rec.bestAcc || 0) >= 90 && !hasWeak && !hasUnseen)) {
         return { code: 'mastered', label: '완전 정복', badge: 'badge-amber' };
       }
-      return { code: 'done', label: '1차 완료', badge: 'badge-mint' };
+      return { code: 'done', label: '완료', badge: 'badge-mint' };
     }
     return { code: 'inprogress', label: '진행 중', badge: 'badge-brand' };
   };
 
-  /** Single-pass word metrics for a book (avoids redundant O(N) filters) */
+  /** Check whether every DAY in the book has been completed at least once in current round */
+  const isRoundFullyCompleted = (book) => {
+    if (!book || !book.dayOrder.length) return false;
+    const rKey = `r${book.currentRound || 1}`;
+    return book.dayOrder.every(d => book.dayProgress[d]?.[rKey]?.status === 'done');
+  };
+
+  /** Count words across all 5 states: unseen | weak | familiar | proficient | mastered */
   const getBookWordCounts = (book, dayFilter = 'ALL') => {
     let total = 0;
     let weak = 0;
+    let familiar = 0;
+    let proficient = 0;
+    let mastered = 0;
+    let unseen = 0;
     let bookmark = 0;
     let memo = 0;
-    let mastered = 0;
-    let learning = 0;
-    let unseen = 0;
 
     for (const w of book.words) {
       if (dayFilter && dayFilter !== 'ALL' && w.day !== dayFilter) continue;
       total++;
-      const st = book.wordStats[w.id]?.status || 'unseen';
+      const st = Utils.normalizeWordStatus(book.wordStats[w.id]?.status);
       if (st === 'mastered') mastered++;
-      else if (st === 'learning') learning++;
+      else if (st === 'proficient') proficient++;
+      else if (st === 'familiar') familiar++;
       else if (st === 'weak') weak++;
       else unseen++;
       if (book.bookmarks?.[w.id]) bookmark++;
       if (book.memos[w.id] && book.memos[w.id].trim()) memo++;
     }
 
-    return { total, weak, bookmark, memo, mastered, learning, unseen };
+    return { total, weak, familiar, proficient, mastered, unseen, bookmark, memo };
   };
 
   const filterBookWords = (book, sub, query, dayFilter = 'ALL') => {
     const q = (query || '').trim().toLowerCase();
     return book.words.filter(w => {
       if (dayFilter && dayFilter !== 'ALL' && w.day !== dayFilter) return false;
-      if (sub === 'wrong' && book.wordStats[w.id]?.status !== 'weak') return false;
+      if (sub === 'wrong' && Utils.normalizeWordStatus(book.wordStats[w.id]?.status) !== 'weak') return false;
       if (sub === 'bookmark' && !book.bookmarks?.[w.id]) return false;
       if (sub === 'memo' && !(book.memos[w.id] && book.memos[w.id].trim())) return false;
       if (!q) return true;
@@ -248,7 +301,6 @@
     });
   };
 
-  /** Ebbinghaus spaced-repetition due DAYs (D+1, D+3, D+7, D+14) */
   const getDueReviewDays = (book, todayKey = Utils.localDateKey()) => {
     if (!book || !Array.isArray(book.dayOrder)) return [];
     const rKey = `r${book.currentRound || 1}`;
@@ -271,7 +323,89 @@
     return due;
   };
 
-  /** Calm backup status descriptor based on lastBackupAt rather than raw change count */
+  /** Record daily learning snapshot for 7-active-day AI diagnosis */
+  const recordDailySnapshot = (book, { solvedDelta = 0, wrongDelta = 0 } = {}, dateKey = Utils.localDateKey()) => {
+    if (!book) return;
+    book.dailySnapshots = book.dailySnapshots || {};
+    const prev = book.dailySnapshots[dateKey] || {
+      solved: 0,
+      wrong: 0,
+      weakCount: 0,
+      familiarCount: 0,
+      proficientCount: 0,
+      masteredCount: 0,
+      doneDays: 0,
+      totalDays: book.dayOrder.length
+    };
+    const counts = getBookWordCounts(book);
+    const rKey = `r${book.currentRound || 1}`;
+    const doneDays = book.dayOrder.filter(d => book.dayProgress[d]?.[rKey]?.status === 'done').length;
+
+    const solved = Math.max(0, (prev.solved || 0) + solvedDelta);
+    const wrong = Math.max(0, (prev.wrong || 0) + wrongDelta);
+    book.dailySnapshots[dateKey] = {
+      solved,
+      wrong,
+      acc: solved > 0 ? Math.round(((solved - wrong) / solved) * 100) : null,
+      weakCount: counts.weak,
+      familiarCount: counts.familiar,
+      proficientCount: counts.proficient,
+      masteredCount: counts.mastered,
+      doneDays,
+      totalDays: book.dayOrder.length
+    };
+
+    // Prune older than 60 snapshots
+    const keys = Object.keys(book.dailySnapshots).sort();
+    if (keys.length > 60) {
+      keys.slice(0, keys.length - 60).forEach(k => delete book.dailySnapshots[k]);
+    }
+  };
+
+  /** Extract the most recent 7 active (grass-filled) days & metrics for AI diagnosis */
+  const getRecentActive7DaysSummary = (book) => {
+    const activeDates = Object.keys(State.store.activityLog || {})
+      .filter(d => (State.store.activityLog[d] || 0) > 0)
+      .sort()
+      .slice(-7);
+
+    const snaps = activeDates.map(date => {
+      const s = book.dailySnapshots?.[date];
+      return {
+        date,
+        activity: State.store.activityLog[date] || 0,
+        solved: s?.solved ?? 0,
+        wrong: s?.wrong ?? 0,
+        weakCount: s?.weakCount ?? null,
+        doneDays: s?.doneDays ?? null,
+        totalDays: s?.totalDays ?? book.dayOrder.length
+      };
+    });
+
+    const recentMocks = (book.history || [])
+      .filter(h => h.type === 'mock' && (!activeDates.length || activeDates.includes(h.date)))
+      .slice(-7);
+
+    // Compute wrong-count change rate across active 7 days
+    const withWeak = snaps.filter(x => x.weakCount != null);
+    let wrongChangeRate = '데이터 부족';
+    if (withWeak.length >= 2) {
+      const firstW = withWeak[0].weakCount;
+      const lastW = withWeak[withWeak.length - 1].weakCount;
+      const diff = lastW - firstW;
+      const pct = firstW > 0 ? Math.round((diff / firstW) * 100) : (lastW > 0 ? 100 : 0);
+      wrongChangeRate = `${firstW}개 → ${lastW}개 (${diff >= 0 ? '+' : ''}${diff}개, ${diff >= 0 ? '+' : ''}${pct}%)`;
+    } else if (withWeak.length === 1) {
+      wrongChangeRate = `${withWeak[0].weakCount}개 (1일 기록)`;
+    }
+
+    const rKey = `r${book.currentRound || 1}`;
+    const doneDays = book.dayOrder.filter(d => book.dayProgress[d]?.[rKey]?.status === 'done').length;
+    const progressPct = book.dayOrder.length ? Math.round((doneDays / book.dayOrder.length) * 100) : 0;
+
+    return { activeDates, snaps, recentMocks, wrongChangeRate, doneDays, totalDays: book.dayOrder.length, progressPct };
+  };
+
   const getBackupStatus = (fileHandle) => {
     if (CFG.FS_OK && fileHandle) {
       return { pillLabel: '파일 연동 중', pillClass: 'mint', dotClass: 'dot-mint', urgent: false, detail: '로컬 파일에 실시간 자동 저장 중' };
@@ -325,10 +459,19 @@
     createInitialFocusState,
     getBook,
     getSelectedDay,
+    hasValidExample,
+    hasValidSentencePair,
+    getDayExampleStats,
+    getDayExampleWords,
+    hasQuizBlankCandidates,
+    getMockEligibleWords,
     getDayStatus,
+    isRoundFullyCompleted,
     getBookWordCounts,
     filterBookWords,
     getDueReviewDays,
+    recordDailySnapshot,
+    getRecentActive7DaysSummary,
     getBackupStatus,
     logActivity
   };

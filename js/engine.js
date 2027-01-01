@@ -3,14 +3,33 @@
 
   const App = (window.VocaApp = window.VocaApp || {});
   const { CFG, Utils, State, Timers, Domain, Storage, Gemini } = App;
-  const { normDay, localDateKey, shuffle, makeBlank, getTimerVisual, getPurposeProfile, showToast, speak } = Utils;
-  const { createInitialFocusState, getBook, logActivity } = Domain;
+  const {
+    normDay, localDateKey, shuffle, makeBlank, extractPosTag,
+    normTypingAnswer, checkKoreanMeaningInput, normalizeWordStatus, applyWordOutcome,
+    getRoundBankDifficulty, buildWordBankQuestion, getTimerVisual, getPurposeProfile,
+    showToast, speak
+  } = Utils;
+  const {
+    createInitialFocusState, getBook, hasValidExample, hasValidSentencePair,
+    getDayExampleStats, getDayExampleWords, hasQuizBlankCandidates, getMockEligibleWords,
+    getBookWordCounts, recordDailySnapshot, getRecentActive7DaysSummary, logActivity
+  } = Domain;
 
   /* =========================================================================
      INTERNAL HELPERS
      ========================================================================= */
   const resetFocus = (overrides = {}) => {
     Object.assign(State.focus, createInitialFocusState(), overrides);
+  };
+
+  const markDayInProgress = (book, day) => {
+    if (!book || !day) return;
+    const rKey = `r${book.currentRound || 1}`;
+    if (!book.dayProgress[day]) book.dayProgress[day] = {};
+    if (!book.dayProgress[day][rKey]) {
+      book.dayProgress[day][rKey] = { status: 'inprogress', bestAcc: 0 };
+    }
+    book.lastStudiedDay = day;
   };
 
   const applyTimerVisualToDom = (vis, barId) => {
@@ -46,11 +65,12 @@
   };
 
   /**
-   * Pick up to `count` distractors prioritizing same-DAY words (higher semantic discrimination)
-   * while strictly deduplicating keys against the correct answer and among distractors.
+   * 4-tier POS-matched distractor picker:
+   * Priority: 1) Same DAY + Same POS -> 2) Other DAY + Same POS -> 3) Same DAY -> 4) Other DAY
    */
   const pickDistractors = (book, targetWord, keyFn, count = 3) => {
     const targetKey = keyFn(targetWord);
+    const targetPos = extractPosTag(targetWord.meaning);
     const used = new Set([targetKey]);
     const picked = [];
 
@@ -65,27 +85,60 @@
       }
     };
 
-    const sameDay = book.words.filter(x => x.id !== targetWord.id && x.day === targetWord.day);
-    tryAddFrom(sameDay);
-
-    if (picked.length < count) {
-      const otherDays = book.words.filter(x => x.id !== targetWord.id && x.day !== targetWord.day);
-      tryAddFrom(otherDays);
+    const others = book.words.filter(x => x.id !== targetWord.id);
+    if (targetPos) {
+      tryAddFrom(others.filter(x => x.day === targetWord.day && extractPosTag(x.meaning) === targetPos));
+      if (picked.length < count) {
+        tryAddFrom(others.filter(x => x.day !== targetWord.day && extractPosTag(x.meaning) === targetPos));
+      }
     }
+    if (picked.length < count) tryAddFrom(others.filter(x => x.day === targetWord.day));
+    if (picked.length < count) tryAddFrom(others.filter(x => x.day !== targetWord.day));
     return picked;
+  };
+
+  /** Choose adaptive question type aligned with word mastery & round difficulty */
+  const pickAdaptiveQuizType = (book, wordObj, baseType, round) => {
+    const st = normalizeWordStatus(book.wordStats[wordObj.id]?.status);
+    const canBlank = !!makeBlank(wordObj.example, wordObj.word);
+
+    if (round >= 3) {
+      // Round 3+: high output difficulty (spelling / Korean typing / 1.2x LC / blank)
+      if (baseType === 'blank' && !canBlank) return 'typing_en';
+      return baseType;
+    }
+    if (st === 'proficient') {
+      // Proficient words get upper-tier recall so they can earn Mastered on a subsequent day
+      if (canBlank && baseType === 'meaning') return 'blank';
+      if (baseType === 'meaning') return 'typing_ko';
+    }
+    if (round === 1 && (st === 'unseen' || st === 'weak')) {
+      if (baseType === 'typing_en') return 'typing_ko';
+    }
+    return baseType;
   };
 
   const buildQuizSets = (book, words, round, includeZeroSet) => {
     const profile = getPurposeProfile(book.purpose);
     const rKey = round >= 3 ? 3 : round === 2 ? 2 : 1;
-    const pattern = profile.quizPatterns[rKey] || ['meaning', 'blank', 'lc'];
+    const pattern = profile.quizPatterns[rKey] || ['meaning', 'lc', 'blank', 'typing_ko'];
     const sets = [];
 
+    // Round 2+: optionally skip already Mastered words for fast review
+    let targetWords = [...words];
+    if (round >= 2 && State.store.settings?.skipMastered !== false) {
+      const nonMastered = targetWords.filter(w => normalizeWordStatus(book.wordStats[w.id]?.status) !== 'mastered');
+      if (nonMastered.length > 0) targetWords = nonMastered;
+    }
+
     if (includeZeroSet) {
-      const prevWeak = book.words.filter(w => book.wordStats[w.id]?.status === 'weak' && !words.some(x => x.id === w.id));
+      const prevWeak = book.words.filter(w =>
+        normalizeWordStatus(book.wordStats[w.id]?.status) === 'weak'
+        && !targetWords.some(x => x.id === w.id)
+      );
       if (prevWeak.length) {
         sets.push({
-          title: '0세트 (누적 오답)',
+          title: '0세트 (취약 오답)',
           items: shuffle(prevWeak).slice(0, 8).map((w, idx) => ({
             wordObj: w,
             type: round >= 2 ? pattern[idx % pattern.length] : 'meaning'
@@ -94,14 +147,179 @@
       }
     }
 
-    for (let i = 0; i < words.length; i += 10) {
-      const chunk = words.slice(i, i + 10).map((w, idx) => ({
+    for (let i = 0; i < targetWords.length; i += 10) {
+      const chunk = targetWords.slice(i, i + 10).map((w, idx) => ({
         wordObj: w,
-        type: pattern[idx % pattern.length]
+        type: pickAdaptiveQuizType(book, w, pattern[idx % pattern.length], round)
       }));
       sets.push({ title: `세트 ${sets.length + 1}`, items: chunk });
     }
     return sets;
+  };
+
+  /* =========================================================================
+     DAY SELECTION & AUTO-PROMPT FOR MISSING EXAMPLES (API CONNECTED ONLY)
+     ========================================================================= */
+  const selectDayWithExampleCheck = (dayStr) => {
+    const book = getBook();
+    if (!book) return;
+    const day = normDay(dayStr);
+    State.selectedDayByBook[book.id] = day;
+
+    const dismissKey = `${book.id}::${day}`;
+    const stats = getDayExampleStats(book, day);
+    if (
+      Gemini.isConnected()
+      && stats.missingExample > 0
+      && !State.dismissedExampleDays[dismissKey]
+    ) {
+      State.exampleGenModal = {
+        day,
+        missingCount: stats.missingExample,
+        loading: false,
+        progressText: '',
+        errorText: ''
+      };
+      State.modal = 'confirmFillDayExamples';
+    }
+    App.UI.render();
+  };
+
+  const openFillDayExamplesModal = (dayStr) => {
+    if (!Gemini.isConnected()) return showToast('먼저 상단에서 Gemini API를 연동해 주세요');
+    const book = getBook();
+    if (!book) return;
+    const day = normDay(dayStr);
+    const missing = book.words.filter(w => w.day === day && !hasValidSentencePair(w)).length;
+    if (!missing) return showToast('이 DAY의 모든 단어에 이미 예문이 등록되어 있습니다');
+    State.exampleGenModal = {
+      day,
+      missingCount: missing,
+      loading: false,
+      progressText: '',
+      errorText: ''
+    };
+    State.modal = 'confirmFillDayExamples';
+    App.UI.renderModal();
+  };
+
+  const dismissExampleGenModal = () => {
+    const book = getBook();
+    const eg = State.exampleGenModal;
+    if (book && eg?.day) {
+      State.dismissedExampleDays[`${book.id}::${eg.day}`] = true;
+    }
+    State.exampleGenModal = null;
+    State.modal = null;
+    App.UI.render();
+  };
+
+  /** Batch-generate category-tailored English examples + Korean translations for missing words in a DAY */
+  const fillDayExamplesWithAi = async () => {
+    if (!Gemini.isConnected()) return showToast('먼저 상단에서 Gemini API를 연동해 주세요');
+    const book = getBook();
+    const eg = State.exampleGenModal;
+    if (!book || !eg?.day || eg.loading) return;
+
+    const day = eg.day;
+    const targets = book.words.filter(w => w.day === day && !hasValidSentencePair(w));
+    if (!targets.length) {
+      State.exampleGenModal = null;
+      State.modal = null;
+      App.UI.render();
+      return showToast('이 DAY의 모든 단어에 이미 예문이 등록되어 있습니다');
+    }
+
+    const reqToken = ++State.reqSeq.exampleGen;
+    eg.loading = true;
+    eg.errorText = '';
+    const profile = getPurposeProfile(book.purpose);
+    const BATCH_SIZE = 15;
+    let filledCount = 0;
+
+    try {
+      for (let i = 0; i < targets.length; i += BATCH_SIZE) {
+        if (State.reqSeq.exampleGen !== reqToken) return;
+        const batch = targets.slice(i, i + BATCH_SIZE);
+        eg.progressText = `예문 생성 중... (${Math.min(i + batch.length, targets.length)} / ${targets.length}단어)`;
+        App.UI.renderModal();
+
+        const wordLines = batch.map(w => `- ${w.word} (${w.meaning})`).join('\n');
+        const prompt = [
+          `너는 [${book.purpose || '영어'}] 공식 시험 전문 출제위원이야.`,
+          `문체 기준: ${profile.exampleStyle}`,
+          `아래 단어 목록에 대해 각 단어당 자연스러운 영어 예문 1개와 자연스러운 한국어 직역 해석 1개를 JSON으로 생성해 줘.`,
+          `규칙:`,
+          `1. word 필드는 입력된 영단어 원형을 정확히 그대로 적을 것.`,
+          `2. example에는 반드시 해당 영단어(또는 자연스러운 굴절형)가 포함될 것.`,
+          `3. translation은 5~8어절 내외의 깔끔한 자연 한국어 문장으로 작성할 것 (이모지 금지).`,
+          ``,
+          `단어 목록:`,
+          wordLines
+        ].join('\n');
+
+        const schema = {
+          type: 'OBJECT',
+          properties: {
+            items: {
+              type: 'ARRAY',
+              items: {
+                type: 'OBJECT',
+                properties: {
+                  word: { type: 'STRING' },
+                  example: { type: 'STRING' },
+                  translation: { type: 'STRING' }
+                },
+                required: ['word', 'example', 'translation']
+              }
+            }
+          },
+          required: ['items']
+        };
+
+        const res = await Gemini.call(prompt, schema, { fast: true, timeoutMs: 28000 });
+        if (State.reqSeq.exampleGen !== reqToken) return;
+
+        const list = Array.isArray(res?.items) ? res.items : [];
+        const mapByWord = new Map();
+        list.forEach(item => {
+          const k = String(item?.word || '').trim().toLowerCase();
+          if (k && item.example && item.translation) {
+            mapByWord.set(k, {
+              example: String(item.example).trim(),
+              translation: String(item.translation).trim()
+            });
+          }
+        });
+
+        let batchSaved = 0;
+        batch.forEach((w, idx) => {
+          // Never overwrite existing example+translation
+          if (hasValidSentencePair(w)) return;
+          const hit = mapByWord.get(w.word.trim().toLowerCase()) || list[idx];
+          if (hit?.example && hit?.translation) {
+            if (!hasValidExample(w)) w.example = String(hit.example).trim();
+            if (!w.translation || !w.translation.trim()) w.translation = String(hit.translation).trim();
+            filledCount++;
+            batchSaved++;
+          }
+        });
+        if (batchSaved > 0) Storage.save(true);
+      }
+
+      State.exampleGenModal = null;
+      State.modal = null;
+      App.UI.render();
+      showToast(`${day} 예문 ${filledCount}개를 생성해 단어장에 저장했습니다`);
+    } catch (err) {
+      if (State.reqSeq.exampleGen !== reqToken) return;
+      eg.loading = false;
+      eg.progressText = '';
+      eg.missingCount = book.words.filter(w => w.day === day && !hasValidSentencePair(w)).length;
+      const baseErr = formatQuotaToast(err, '예문 생성에 실패했습니다. 잠시 후 다시 시도해 주세요.');
+      eg.errorText = filledCount > 0 ? `${filledCount}개 예문은 저장되었습니다. ${baseErr}` : baseErr;
+      App.UI.render();
+    }
   };
 
   /* =========================================================================
@@ -114,19 +332,21 @@
     const words = book.words.filter(w => w.day === day);
     if (!words.length) return showToast('이 DAY에 단어가 없습니다');
 
+    const exStats = getDayExampleStats(book, day);
+    if (step === 'sentence' && !exStats.allReadyForSentence) {
+      return showToast('예문이 없는 단어가 포함된 DAY는 문장 훈련을 이용할 수 없습니다');
+    }
+
     State.selectedDayByBook[book.id] = day;
-    book.lastStudiedDay = day;
-    const rKey = `r${book.currentRound || 1}`;
-    if (!book.dayProgress[day]) book.dayProgress[day] = {};
-    if (!book.dayProgress[day][rKey]) book.dayProgress[day][rKey] = { status: 'inprogress', bestAcc: 0 };
-    Storage.save(false);
+    const round = book.currentRound || 1;
+    const sets = buildQuizSets(book, shuffle(words), round, true);
 
     resetFocus({
       mode: 'day',
       day,
       step,
       scanItems: [...words],
-      quizSets: buildQuizSets(book, shuffle(words), book.currentRound || 1, true),
+      quizSets: sets,
       startTime: Date.now()
     });
 
@@ -135,15 +355,15 @@
     State.brandMenuOpen = false;
     State.roundPopoverOpen = false;
     State.mobileMenuOpen = false;
-    App.UI.render();
 
     if (step === 'scan') {
+      App.UI.render();
       const w = State.focus.scanItems[0];
-      if (w) speak(w.word, (book.currentRound || 1) >= 3 ? 1.2 : 1.0);
+      if (w) speak(w.word, round >= 3 ? 1.2 : 1.0);
     } else if (step === 'quiz') {
       prepareQuizQuestion(false);
     } else if (step === 'sentence') {
-      loadStep3Sentences(false);
+      loadStep3Sentences();
     }
   };
 
@@ -161,14 +381,13 @@
     });
     State.view = 'focus';
     State.modal = null;
-    App.UI.render();
     prepareQuizQuestion(false);
   };
 
   const launchWrongQuiz = () => {
     const book = getBook();
-    const weak = book.words.filter(w => book.wordStats[w.id]?.status === 'weak');
-    launchQuizPool('wrong', '오답 집중 복습', weak, '현재 누적 오답이 없습니다');
+    const weak = book.words.filter(w => normalizeWordStatus(book.wordStats[w.id]?.status) === 'weak');
+    launchQuizPool('wrong', '취약 오답 집중 복습', weak, '현재 취약 오답이 없습니다');
   };
 
   const launchBookmarkQuiz = () => {
@@ -190,28 +409,24 @@
     launchQuizPool('aiFocus', 'AI 집중 단어 복습', matched, '복습할 집중 단어가 없습니다');
   };
 
+  /**
+   * Mock Exam (3 Authentic Sentence Modes Only):
+   * 1) sentence_bank (문장 훈련 — 어절 조립 · 25s)
+   * 2) sentence_lc_bank (문장 듣기 — 문장 숨김 어절 조립 · 30s)
+   * 3) blank (문장 빈칸 · 15s)
+   */
   const launchMockExam = () => {
     Timers.clearAll();
     const book = getBook();
-    let pool = book.words;
-    if (State.mockScope === 'wrong') {
-      pool = book.words.filter(w => book.wordStats[w.id]?.status === 'weak');
-    } else if (State.mockScope === 'bookmark') {
-      pool = book.words.filter(w => !!book.bookmarks?.[w.id]);
-    } else if (State.mockScope === 'learned') {
-      const learned = book.dayOrder.filter(d => Object.keys(book.dayProgress[d] || {}).length > 0);
-      if (!learned.length) {
-        return showToast('아직 학습한 DAY가 없습니다. 전체 단어장을 선택하거나 먼저 DAY를 학습해 주세요');
-      }
-      pool = book.words.filter(w => learned.includes(w.day));
+    const eligible = getMockEligibleWords(book, State.mockScope);
+    if (!eligible.length) {
+      return showToast('예문이 등록된 출제 가능 단어가 없어 모의고사를 시작할 수 없습니다');
     }
-    if (!pool.length) return showToast('출제할 단어가 없습니다');
 
-    const weak = pool.filter(w => book.wordStats[w.id]?.status === 'weak');
-    const rest = shuffle(pool.filter(w => book.wordStats[w.id]?.status !== 'weak'));
-    const selected = [...shuffle(weak), ...rest].slice(0, Math.min(State.mockCount, pool.length));
-    const profile = getPurposeProfile(book.purpose);
-    const mockPattern = profile.mockPattern || ['blank', 'meaning', 'lc'];
+    const weak = eligible.filter(w => normalizeWordStatus(book.wordStats[w.id]?.status) === 'weak');
+    const rest = shuffle(eligible.filter(w => normalizeWordStatus(book.wordStats[w.id]?.status) !== 'weak'));
+    const selected = [...shuffle(weak), ...rest].slice(0, Math.min(State.mockCount, eligible.length));
+    const mockPattern = ['blank', 'sentence_bank', 'sentence_lc_bank'];
 
     resetFocus({
       mode: 'mock',
@@ -225,26 +440,13 @@
     });
     State.view = 'focus';
     State.modal = null;
-    App.UI.render();
     prepareQuizQuestion(false);
   };
 
   /* =========================================================================
-     STEP 1: SCAN + FULL UNDO STACK
+     STEP 1: WORD BROWSE (단어 보기) + PURE UNDO STACK (No Mastery Inflation)
      ========================================================================= */
-  const rollbackScanEntry = (entry, book, f) => {
-    if (!entry) return;
-    if (entry.prevStat) book.wordStats[entry.wordId] = { ...entry.prevStat };
-    else delete book.wordStats[entry.wordId];
-
-    if (!entry.known) {
-      const idx = f.scanUnknownIds.lastIndexOf(entry.wordId);
-      if (idx !== -1) f.scanUnknownIds.splice(idx, 1);
-    }
-    logActivity(-1, entry.dateKey);
-  };
-
-  const markScanWord = (known) => {
+  const advanceScanWord = () => {
     Timers.flushMemoSave();
     const f = State.focus;
     const book = getBook();
@@ -253,33 +455,16 @@
 
     if (f.scanLastDone && f.scanHistory.length) {
       const top = f.scanHistory[f.scanHistory.length - 1];
-      if (top.idx === f.scanIdx && top.wordId === w.id) {
-        rollbackScanEntry(f.scanHistory.pop(), book, f);
-      }
+      if (top.idx === f.scanIdx && top.wordId === w.id) f.scanHistory.pop();
       f.scanLastDone = false;
     }
 
-    const prevStat = book.wordStats[w.id] ? { ...book.wordStats[w.id] } : null;
-    const dateKey = localDateKey();
-
-    f.scanHistory.push({ idx: f.scanIdx, wordId: w.id, known, prevStat, dateKey });
-
-    if (!known) {
-      f.scanUnknownIds.push(w.id);
-      const cur = book.wordStats[w.id] || { status: 'unseen', wrongCount: 0, streak: 0 };
-      book.wordStats[w.id] = { status: 'weak', wrongCount: (cur.wrongCount || 0) + 1, streak: 0 };
-    } else if (!book.wordStats[w.id] || book.wordStats[w.id].status === 'unseen') {
-      book.wordStats[w.id] = { status: 'learning', wrongCount: 0, streak: 0 };
-    }
-    logActivity(1, dateKey);
-    Storage.save(true);
+    f.scanHistory.push({ idx: f.scanIdx, wordId: w.id });
 
     if (f.scanIdx < f.scanItems.length - 1) {
       f.scanIdx++;
       f.scanRevealed = false;
       f.scanLastDone = false;
-      f.scanAiLoading = false;
-      State.reqSeq.tip++;
       App.UI.render();
       speak(f.scanItems[f.scanIdx].word, (book.currentRound || 1) >= 3 ? 1.2 : 1.0);
     } else {
@@ -297,26 +482,19 @@
 
     if (f.scanLastDone) {
       const top = f.scanHistory[f.scanHistory.length - 1];
-      if (top && top.idx === f.scanIdx) {
-        rollbackScanEntry(f.scanHistory.pop(), book, f);
-      }
+      if (top && top.idx === f.scanIdx) f.scanHistory.pop();
       f.scanLastDone = false;
       if (f.scanHistory.length) {
         const prev = f.scanHistory.pop();
-        rollbackScanEntry(prev, book, f);
         f.scanIdx = prev.idx;
       }
       f.scanRevealed = false;
     } else {
       const last = f.scanHistory.pop();
-      rollbackScanEntry(last, book, f);
       f.scanIdx = last.idx;
       f.scanRevealed = false;
     }
 
-    f.scanAiLoading = false;
-    State.reqSeq.tip++;
-    Storage.save(true);
     App.UI.render();
     const curWord = f.scanItems[f.scanIdx];
     if (curWord) speak(curWord.word, (book.currentRound || 1) >= 3 ? 1.2 : 1.0);
@@ -327,9 +505,7 @@
     Timers.flushMemoSave();
     const f = State.focus;
     const book = getBook();
-    const marked = f.scanItems.filter(x => f.scanUnknownIds.includes(x.id));
-    const rest = shuffle(f.scanItems.filter(x => !f.scanUnknownIds.includes(x.id)));
-    f.quizSets = buildQuizSets(book, [...marked, ...rest], book.currentRound || 1, true);
+    f.quizSets = buildQuizSets(book, shuffle(f.scanItems), book.currentRound || 1, true);
     f.setIdx = 0;
     f.qIdx = 0;
     f.step = 'quiz';
@@ -339,8 +515,55 @@
   };
 
   /* =========================================================================
-     STEP 2: QUIZ ENGINE (Preserves Timer on Mode Switch + Dedup Distractors)
+     STEP 2: DAY QUIZ & 3-TYPE MOCK EXAM ENGINE
      ========================================================================= */
+  const switchQuizMode = (mode) => {
+    const f = State.focus;
+    if (f.step !== 'quiz' || f.mode === 'mock') return;
+
+    if (mode === 'blank') {
+      if (!hasQuizBlankCandidates(f)) {
+        return showToast('이 세트에 예문이 등록된 단어가 없습니다');
+      }
+      const curSet = f.quizSets[f.setIdx];
+      if (curSet && !f.qAnswered) {
+        const curItem = curSet.items[f.qIdx];
+        if (curItem && !makeBlank(curItem.wordObj?.example, curItem.wordObj?.word)) {
+          let swapIdx = -1;
+          for (let i = f.qIdx + 1; i < curSet.items.length; i++) {
+            const cand = curSet.items[i];
+            if (makeBlank(cand.wordObj?.example, cand.wordObj?.word)) {
+              swapIdx = i;
+              break;
+            }
+          }
+          if (swapIdx !== -1) {
+            const tmp = curSet.items[f.qIdx];
+            curSet.items[f.qIdx] = curSet.items[swapIdx];
+            curSet.items[swapIdx] = tmp;
+          } else {
+            return showToast('남은 문항 중 예문이 있는 단어가 없습니다');
+          }
+        }
+      }
+    }
+
+    f.quizMode = mode;
+    if (!f.qAnswered) prepareQuizQuestion(true);
+    else App.UI.render();
+  };
+
+  const getQuizTimerSec = (mode, activeType, round) => {
+    if (mode === 'mock') {
+      if (activeType === 'sentence_lc_bank') return 45;
+      if (activeType === 'sentence_bank') return 35;
+      return 20;
+    }
+    if (round >= 3) return 10;
+    if (round === 2) return 15;
+    return 0;
+  };
+
   const prepareQuizQuestion = (preserveTimer = false) => {
     const f = State.focus;
     const keepTimer = preserveTimer && f.quizEndTs > Date.now() && f.quizTotalMs > 0;
@@ -354,31 +577,58 @@
     f.qAnswered = false;
     f.qTypedValue = '';
     f.qFeedback = null;
-    f.qAiLoading = false;
+    f.qOverrideUsed = false;
+    f.qPrevStatSnapshot = null;
+    f.qAutoAdvancing = false;
     f.quizFrozenRemainMs = 0;
-    State.reqSeq.tip++;
 
     const book = getBook();
+    const round = book.currentRound || 1;
     const item = curSet.items[f.qIdx];
     const w = item.wordObj;
+
     let type = (f.mode !== 'mock' && f.quizMode !== 'auto') ? f.quizMode : item.type;
+    if (type === 'typing') {
+      // Alternate English spelling and Korean meaning typing when user picks '직접 입력'
+      type = (f.qIdx % 2 === 0) ? 'typing_en' : 'typing_ko';
+    }
+
     let blankSentence = null;
     let blankFallbackNotice = false;
+    let bank = null;
 
     if (type === 'blank') {
       blankSentence = makeBlank(w.example, w.word);
       if (!blankSentence) {
+        if (f.mode === 'mock' && hasValidSentencePair(w)) {
+          type = 'sentence_bank';
+        } else {
+          type = 'meaning';
+          blankFallbackNotice = (f.quizMode === 'blank');
+        }
+      }
+    }
+
+    if (type === 'sentence_bank' || type === 'sentence_lc_bank') {
+      const diff = getRoundBankDifficulty(round);
+      bank = buildWordBankQuestion(w, book.words, diff);
+      if (!bank) {
         type = 'meaning';
-        blankFallbackNotice = true;
       }
     }
 
     if (type === 'blank') {
       const others = pickDistractors(book, w, x => String(x.word || '').trim().toLowerCase(), 3);
-      item.choices = shuffle([{ label: w.word, ok: true }, ...others.map(o => ({ label: o.word, ok: false }))]);
+      item.choices = shuffle([
+        { label: w.word, meaning: w.meaning, ok: true },
+        ...others.map(o => ({ label: o.word, meaning: o.meaning, ok: false }))
+      ]);
     } else if (type === 'meaning' || type === 'lc') {
       const others = pickDistractors(book, w, x => String(x.meaning || '').trim(), 3);
-      item.choices = shuffle([{ label: w.meaning, ok: true }, ...others.map(o => ({ label: o.meaning, ok: false }))]);
+      item.choices = shuffle([
+        { label: w.meaning, meaning: oSafe(w.word), ok: true },
+        ...others.map(o => ({ label: o.meaning, meaning: oSafe(o.word), ok: false }))
+      ]);
     } else {
       item.choices = [];
     }
@@ -386,8 +636,9 @@
     item.activeType = type;
     item.blankSentence = blankSentence;
     item.blankFallbackNotice = blankFallbackNotice;
+    item.bank = bank;
 
-    const totalSec = f.mode === 'mock' ? 15 : (book.currentRound === 2 ? 20 : book.currentRound >= 3 ? 15 : 0);
+    const totalSec = getQuizTimerSec(f.mode, type, round);
     if (keepTimer && totalSec > 0) {
       f.quizTotalMs = savedTotalMs;
       f.quizEndTs = savedEndTs;
@@ -398,9 +649,11 @@
 
     App.UI.render();
 
-    const rate = (book.currentRound || 1) >= 3 ? 1.2 : 1.0;
+    const rate = round >= 3 ? 1.2 : 1.0;
     if (type === 'lc' || type === 'meaning') speak(w.word, rate);
-    if (type === 'typing') {
+    else if (type === 'sentence_lc_bank') speak(w.example, rate);
+
+    if (type === 'typing_en' || type === 'typing_ko') {
       Timers.setTimeout(() => document.getElementById('quiz-typing-input')?.focus(), 40);
     }
 
@@ -420,6 +673,64 @@
     }
   };
 
+  function oSafe(v) { return String(v || ''); }
+
+  const submitTypingAnswer = (rawVal) => {
+    const f = State.focus;
+    if (f.qAnswered) return;
+    const item = f.quizSets[f.setIdx]?.items?.[f.qIdx];
+    if (!item) return;
+
+    const val = String(rawVal || '').trim();
+    f.qTypedValue = val;
+    const w = item.wordObj;
+    const ok = item.activeType === 'typing_ko'
+      ? checkKoreanMeaningInput(val, w.meaning)
+      : (normTypingAnswer(val) === normTypingAnswer(w.word));
+
+    resolveQuizAnswer(ok, -1, false);
+  };
+
+  /* Word Bank controls inside Mock Exam (sentence_bank / sentence_lc_bank) */
+  const tapQuizBankChip = (chipId) => {
+    const f = State.focus;
+    if (f.qAnswered) return;
+    const bank = f.quizSets[f.setIdx]?.items?.[f.qIdx]?.bank;
+    if (!bank || bank.selectedIds.includes(chipId)) return;
+    bank.selectedIds.push(chipId);
+    App.UI.render();
+  };
+
+  const removeQuizBankChip = (chipId) => {
+    const f = State.focus;
+    if (f.qAnswered) return;
+    const bank = f.quizSets[f.setIdx]?.items?.[f.qIdx]?.bank;
+    if (!bank) return;
+    bank.selectedIds = bank.selectedIds.filter(id => id !== chipId);
+    App.UI.render();
+  };
+
+  const clearQuizBank = () => {
+    const f = State.focus;
+    if (f.qAnswered) return;
+    const bank = f.quizSets[f.setIdx]?.items?.[f.qIdx]?.bank;
+    if (!bank) return;
+    bank.selectedIds = [];
+    App.UI.render();
+  };
+
+  const submitQuizBankAnswer = () => {
+    const f = State.focus;
+    if (f.qAnswered) return;
+    const item = f.quizSets[f.setIdx]?.items?.[f.qIdx];
+    const bank = item?.bank;
+    if (!bank) return;
+    const byId = new Map(bank.pool.map(p => [p.id, p.text]));
+    const assembled = bank.selectedIds.map(id => byId.get(id) || '').join(' ').trim();
+    const ok = assembled === bank.answerText;
+    resolveQuizAnswer(ok, -1, false);
+  };
+
   const resolveQuizAnswer = (ok, chosenIdx = -1, isTimeout = false) => {
     const f = State.focus;
     if (f.qAnswered) return;
@@ -430,44 +741,123 @@
     try { document.activeElement?.blur?.(); } catch {}
     f.qAnswered = true;
     f.totalAnswered++;
-    logActivity(1);
 
     const book = getBook();
+    const round = book.currentRound || 1;
     const item = f.quizSets[f.setIdx].items[f.qIdx];
     item.chosenIdx = chosenIdx;
     const w = item.wordObj;
-    const cur = book.wordStats[w.id] || { status: 'unseen', wrongCount: 0, streak: 0 };
-    let graduated = false;
+    const activeType = item.activeType || item.type || 'meaning';
+
+    // Record DAY as 'inprogress' only when at least 1 real question is answered
+    if (f.mode === 'day') markDayInProgress(book, f.day);
+
+    // Save pre-outcome snapshot for Korean typing self-override
+    f.qPrevStatSnapshot = book.wordStats[w.id] ? { ...book.wordStats[w.id] } : null;
+    f.qOverrideUsed = false;
+
+    const today = localDateKey();
+    const outcome = applyWordOutcome(book.wordStats[w.id], ok, activeType, today);
+    book.wordStats[w.id] = {
+      status: outcome.status,
+      wrongCount: outcome.wrongCount,
+      streak: outcome.streak,
+      firstLearnedAt: outcome.firstLearnedAt,
+      lastReviewedAt: outcome.lastReviewedAt
+    };
 
     if (ok) {
       f.totalCorrect++;
-      const ns = (cur.streak || 0) + 1;
-      if (cur.status === 'weak' && ns >= 2) {
-        graduated = true;
-        f.graduatedCount++;
-        book.wordStats[w.id] = { ...cur, status: 'mastered', streak: ns };
-      } else if (ns >= 2) {
-        book.wordStats[w.id] = { ...cur, status: 'mastered', streak: ns };
-      } else {
-        book.wordStats[w.id] = { ...cur, status: cur.status === 'weak' ? 'weak' : 'learning', streak: ns };
-      }
+      if (outcome.graduated) f.graduatedCount++;
     } else {
       f.wrongItems.push(w);
-      book.wordStats[w.id] = { status: 'weak', wrongCount: (cur.wrongCount || 0) + 1, streak: 0 };
-      if (f.mode === 'day' && (book.currentRound || 1) === 1 && !f.requeue.includes(w.id)) {
+      if (f.mode === 'day' && round === 1 && !f.requeue.includes(w.id)) {
         f.requeue.push(w.id);
-        f.quizSets[f.setIdx].items.push({ wordObj: w, type: 'meaning' });
+        f.quizSets[f.setIdx].items.push({ wordObj: w, type: 'meaning', isRetry: true });
       }
     }
 
-    f.qFeedback = { ok, isTimeout, graduated, wordObj: w };
+    logActivity(1, today);
+    recordDailySnapshot(book, { solvedDelta: 1, wrongDelta: ok ? 0 : 1 }, today);
+
+    const canOverride = !ok && !isTimeout && activeType === 'typing_ko' && !!(f.qTypedValue && f.qTypedValue.trim());
+    f.qFeedback = {
+      ok,
+      isTimeout,
+      graduated: outcome.graduated,
+      nextStatus: outcome.status,
+      canOverride,
+      wordObj: w
+    };
+    Storage.save(true);
+
+    // Round 2 & 3+: fast Auto-Advance on CORRECT answers (Wrong answers always pause on feedback sheet)
+    const shouldAutoAdvance = ok && round >= 2;
+    f.qAutoAdvancing = shouldAutoAdvance;
+    App.UI.render();
+
+    if (shouldAutoAdvance) {
+      const delayMs = activeType === 'blank' ? 1100 : (round >= 3 ? 480 : 680);
+      Timers.setTimeout(() => {
+        if (State.view === 'focus' && State.focus.step === 'quiz' && State.focus.qAnswered && State.focus.qAutoAdvancing) {
+          advanceQuizNext();
+        }
+      }, delayMs);
+    }
+  };
+
+  /** Allow user to override Korean direct-typing synonym mismatch as Correct */
+  const overrideTypingAsCorrect = () => {
+    const f = State.focus;
+    if (!f.qAnswered || !f.qFeedback?.canOverride || f.qOverrideUsed) return;
+    const book = getBook();
+    const item = f.quizSets[f.setIdx]?.items?.[f.qIdx];
+    if (!item) return;
+    const w = item.wordObj;
+    const today = localDateKey();
+
+    const outcome = applyWordOutcome(f.qPrevStatSnapshot, true, 'typing_ko', today);
+    book.wordStats[w.id] = {
+      status: outcome.status,
+      wrongCount: outcome.wrongCount,
+      streak: outcome.streak,
+      firstLearnedAt: outcome.firstLearnedAt,
+      lastReviewedAt: outcome.lastReviewedAt
+    };
+
+    f.totalCorrect++;
+    if (outcome.graduated) f.graduatedCount++;
+    const wIdx = f.wrongItems.findIndex(x => x.id === w.id);
+    if (wIdx !== -1) f.wrongItems.splice(wIdx, 1);
+
+    // Remove appended 1st-round retry if it was just enqueued for this item
+    const curItems = f.quizSets[f.setIdx].items;
+    const lastIt = curItems[curItems.length - 1];
+    if (lastIt && lastIt.isRetry && lastIt.wordObj.id === w.id) {
+      curItems.pop();
+      f.requeue = f.requeue.filter(id => id !== w.id);
+    }
+
+    recordDailySnapshot(book, { solvedDelta: 0, wrongDelta: -1 }, today);
+    f.qOverrideUsed = true;
+    f.qFeedback = {
+      ok: true,
+      isTimeout: false,
+      graduated: outcome.graduated,
+      nextStatus: outcome.status,
+      canOverride: false,
+      overridden: true,
+      wordObj: w
+    };
     Storage.save(true);
     App.UI.render();
+    showToast('정답으로 인정되었습니다');
   };
 
   const advanceQuizNext = () => {
-    Timers.flushMemoSave();
+    Timers.clearAll();
     const f = State.focus;
+    f.qAutoAdvancing = false;
     const curSet = f.quizSets[f.setIdx];
     if (curSet && f.qIdx + 1 < curSet.items.length) {
       f.qIdx++;
@@ -483,7 +873,9 @@
 
   const finishQuizStep = () => {
     Timers.clearAll();
-    if (State.focus.mode === 'day') {
+    const book = getBook();
+    const f = State.focus;
+    if (f.mode === 'day' && getDayExampleStats(book, f.day).allReadyForSentence) {
       State.modal = 'confirmQuizToSentence';
       App.UI.renderModal();
     } else {
@@ -492,273 +884,125 @@
   };
 
   const proceedToSentenceFromQuiz = () => {
+    const book = getBook();
+    if (!getDayExampleStats(book, State.focus.day).allReadyForSentence) {
+      return finishSession();
+    }
     State.modal = null;
     State.focus.step = 'sentence';
-    loadStep3Sentences(false);
+    loadStep3Sentences();
   };
 
   /* =========================================================================
-     STEP 3: SENTENCE TRAINING (DAY AI CACHE + AUTO-WEAK / MASTERY SYNC)
+     STEP 3: SENTENCE TRAINING — DUOLINGO-STYLE WORD BANK
+     Difficulty tied to round: Round 1 = 쉬움(3~4), Round 2 = 보통(5~6), Round 3+ = 어려움(7~8)
      ========================================================================= */
-  const loadStep3Sentences = async (useAi = false) => {
-    const reqToken = ++State.reqSeq.sentences;
+  const loadStep3Sentences = () => {
     const book = getBook();
     const f = State.focus;
-    const profile = getPurposeProfile(book.purpose);
-    book.daySentences = book.daySentences || {};
+    const stats = getDayExampleStats(book, f.day);
 
-    f.s3Loading = true;
-    f.s3AiGrading = false;
-    f.s3Result = null;
-    f.s3UserInput = '';
-    App.UI.render();
-
-    const todayW = book.words.filter(w => w.day === f.day);
-    let items = [];
-
-    if (!useAi && Array.isArray(book.daySentences[f.day]) && book.daySentences[f.day].length) {
-      items = book.daySentences[f.day].map(it => ({ ...it }));
-    } else if (useAi && Gemini.isConnected()) {
-      try {
-        const wordList = todayW.slice(0, 6).map(w => `${w.word}(${w.meaning})`).join(', ');
-        const prompt = `[${book.purpose || '토익'}] ${profile.sentenceDirective}\n실전 영어 문장 5개를 간결하게 만들어 줘(이모지 금지). 목표 단어: ${wordList}`;
-        const res = await Gemini.call(
-          prompt,
-          {
-            type: 'OBJECT',
-            properties: {
-              items: {
-                type: 'ARRAY',
-                items: {
-                  type: 'OBJECT',
-                  properties: {
-                    sentence: { type: 'STRING' },
-                    chunked: { type: 'STRING' },
-                    tip: { type: 'STRING' },
-                    targetWord: { type: 'STRING' }
-                  },
-                  required: ['sentence', 'chunked', 'tip', 'targetWord']
-                }
-              }
-            },
-            required: ['items']
-          },
-          { fast: true, timeoutMs: 18000 }
-        );
-        if (res?.items?.length) {
-          items = res.items.slice(0, 5).map(it => {
-            const matched = todayW.find(w => w.word.toLowerCase() === String(it.targetWord || '').trim().toLowerCase());
-            return {
-              sentence: String(it.sentence || '').trim(),
-              chunked: String(it.chunked || '').trim(),
-              tip: String(it.tip || '').trim(),
-              targetWord: String(it.targetWord || '').trim(),
-              wordId: matched?.id || null
-            };
-          }).filter(it => it.sentence);
-          if (items.length) {
-            book.daySentences[f.day] = items.map(it => ({ ...it }));
-            Storage.save(false);
-          }
-        }
-      } catch (err) {
-        if (State.reqSeq.sentences === reqToken) {
-          showToast(formatQuotaToast(err, 'AI 예문 생성에 실패해 기본 예문으로 전환합니다'));
-        }
-      }
+    if (!stats.allReadyForSentence) {
+      showToast('예문이 없는 단어가 포함된 DAY는 문장 훈련을 이용할 수 없습니다');
+      return finishSession();
     }
 
-    if (State.reqSeq.sentences !== reqToken || State.view !== 'focus' || State.focus.step !== 'sentence') return;
+    const withEx = shuffle(getDayExampleWords(book, f.day));
+    const diff = getRoundBankDifficulty(book.currentRound || 1);
 
-    if (!items.length) {
-      const withEx = shuffle(todayW.filter(w => w.example && w.example.trim()));
-      const withoutEx = shuffle(todayW.filter(w => !w.example || !w.example.trim()));
-      const pool = [...withEx, ...withoutEx];
-      for (const w of pool.slice(0, 5)) {
-        items.push({
-          sentence: (w.example && w.example.trim()) || `${w.word} — ${w.meaning}`,
-          chunked: (w.translation && w.translation.trim()) || `${w.word}: ${w.meaning}`,
-          tip: `${w.word} = ${w.meaning}`,
-          targetWord: w.word,
-          wordId: w.id
-        });
-      }
-    }
+    f.s3Items = withEx.slice(0, 5).map(w => ({
+      wordObj: w,
+      sentence: w.example.trim(),
+      translation: w.translation.trim(),
+      targetWord: w.word,
+      targetMeaning: w.meaning,
+      wordId: w.id,
+      bank: buildWordBankQuestion(w, book.words, diff)
+    })).filter(x => !!x.bank);
 
-    f.s3Items = items;
+    if (!f.s3Items.length) return finishSession();
+
     f.s3Idx = 0;
-    f.s3Loading = false;
+    f.s3Answered = false;
+    f.s3Ok = false;
     App.UI.render();
   };
 
-  const submitSentenceAnswer = async () => {
+  const tapS3BankChip = (chipId) => {
+    const f = State.focus;
+    if (f.s3Answered) return;
+    const bank = f.s3Items[f.s3Idx]?.bank;
+    if (!bank || bank.selectedIds.includes(chipId)) return;
+    bank.selectedIds.push(chipId);
+    App.UI.render();
+  };
+
+  const removeS3BankChip = (chipId) => {
+    const f = State.focus;
+    if (f.s3Answered) return;
+    const bank = f.s3Items[f.s3Idx]?.bank;
+    if (!bank) return;
+    bank.selectedIds = bank.selectedIds.filter(id => id !== chipId);
+    App.UI.render();
+  };
+
+  const clearS3Bank = () => {
+    const f = State.focus;
+    if (f.s3Answered) return;
+    const bank = f.s3Items[f.s3Idx]?.bank;
+    if (!bank) return;
+    bank.selectedIds = [];
+    App.UI.render();
+  };
+
+  const submitSentenceBankAnswer = () => {
     const f = State.focus;
     const cur = f.s3Items[f.s3Idx];
-    if (!cur) return;
-
-    const inp = document.getElementById('s3-input');
-    const ans = inp ? inp.value.trim() : (f.s3UserInput || '').trim();
-    f.s3UserInput = ans;
+    if (!cur || !cur.bank || f.s3Answered) return;
 
     const book = getBook();
-    const willAi = Gemini.isConnected() && !!ans;
-    const wordId = cur.wordId || book.words.find(w => w.word.toLowerCase() === (cur.targetWord || '').toLowerCase())?.id || null;
+    const byId = new Map(cur.bank.pool.map(p => [p.id, p.text]));
+    const assembled = cur.bank.selectedIds.map(id => byId.get(id) || '').join(' ').trim();
+    const ok = assembled === cur.bank.answerText;
 
-    f.s3Result = {
-      score: null,
-      scoreText: willAi ? 'AI 채점 중...' : '자가 확인',
-      chunked: cur.chunked,
-      feedback: willAi
-        ? '기본 직독직해를 먼저 확인하세요. AI 점수와 피드백을 불러오는 중입니다.'
-        : '핵심 단어의 의미를 잘 잡으셨어요. 아래 해석과 비교해 스스로 체크해 보세요.',
-      usedApi: false,
-      autoWeak: false,
-      autoBoost: false,
-      wordId
+    f.s3Answered = true;
+    f.s3Ok = ok;
+
+    if (f.mode === 'day') markDayInProgress(book, f.day);
+
+    const today = localDateKey();
+    const outcome = applyWordOutcome(book.wordStats[cur.wordId], ok, 'sentence_bank', today);
+    book.wordStats[cur.wordId] = {
+      status: outcome.status,
+      wrongCount: outcome.wrongCount,
+      streak: outcome.streak,
+      firstLearnedAt: outcome.firstLearnedAt,
+      lastReviewedAt: outcome.lastReviewedAt
     };
-    f.s3AiGrading = willAi;
 
-    logActivity(2);
+    if (!ok && !f.wrongItems.some(x => x.id === cur.wordId)) {
+      f.wrongItems.push(cur.wordObj);
+    }
+
+    logActivity(2, today);
+    recordDailySnapshot(book, { solvedDelta: 1, wrongDelta: ok ? 0 : 1 }, today);
     Storage.save(true);
     App.UI.render();
+  };
 
-    if (!willAi) return;
-
-    const reqToken = ++State.reqSeq.grade;
-    const targetIdx = f.s3Idx;
-    try {
-      const res = await Gemini.call(
-        `[${book.purpose || '토익'}] 문장: "${cur.sentence}"\n핵심단어: "${cur.targetWord || ''}"\n학습자 해석: "${ans}"\n0~100점 점수, 짧은 직독직해, 1줄 피드백을 이모지 없이 JSON으로 줘.`,
-        {
-          type: 'OBJECT',
-          properties: {
-            score: { type: 'INTEGER' },
-            chunked: { type: 'STRING' },
-            feedback: { type: 'STRING' }
-          },
-          required: ['score', 'chunked', 'feedback']
-        },
-        { fast: true, timeoutMs: 15000 }
-      );
-
-      if (State.reqSeq.grade !== reqToken || State.view !== 'focus' || f.step !== 'sentence' || f.s3Idx !== targetIdx || !f.s3Result) return;
-
-      f.s3AiGrading = false;
-      if (res) {
-        const score = typeof res.score === 'number' ? Math.max(0, Math.min(100, Math.round(res.score))) : null;
-        f.s3Result.score = score;
-        f.s3Result.scoreText = score != null ? `${score}점` : '채점 완료';
-        f.s3Result.chunked = res.chunked || f.s3Result.chunked;
-        f.s3Result.feedback = res.feedback || f.s3Result.feedback;
-        f.s3Result.usedApi = true;
-
-        if (score != null && wordId) {
-          const curStat = book.wordStats[wordId] || { status: 'unseen', wrongCount: 0, streak: 0 };
-          if (score < 60) {
-            book.wordStats[wordId] = {
-              status: 'weak',
-              wrongCount: (curStat.wrongCount || 0) + 1,
-              streak: 0
-            };
-            const wordObj = book.words.find(w => w.id === wordId);
-            if (wordObj && !f.wrongItems.some(x => x.id === wordId)) f.wrongItems.push(wordObj);
-            f.s3Result.autoWeak = true;
-            Storage.save(true);
-          } else if (score >= 85) {
-            const ns = (curStat.streak || 0) + 1;
-            const nextStatus = ns >= 2 ? 'mastered' : (curStat.status === 'weak' ? 'weak' : 'learning');
-            book.wordStats[wordId] = { ...curStat, status: nextStatus, streak: ns };
-            f.s3Result.autoBoost = true;
-            Storage.save(true);
-          }
-        }
-      }
-      App.UI.render();
-    } catch (err) {
-      if (State.reqSeq.grade !== reqToken || State.view !== 'focus' || f.step !== 'sentence' || f.s3Idx !== targetIdx || !f.s3Result) return;
-      f.s3AiGrading = false;
-      f.s3Result.scoreText = '자가 확인';
-      if (err?.status === 429) {
-        const sec = err.retrySec ?? Gemini.parseRetrySeconds(err.detail);
-        f.s3Result.feedback = sec
-          ? `무료 AI 할당량 초과(약 ${sec}초 후 재시도 가능)로 자가 확인으로 전환했습니다.`
-          : '무료 AI 할당량이 초과되어 자가 확인으로 전환했습니다. 아래 해석과 비교해 체크해 보세요.';
-      } else {
-        f.s3Result.feedback = 'AI 채점 응답이 지연되어 자가 확인으로 전환했습니다. 아래 해석과 비교해 체크해 보세요.';
-      }
-      App.UI.render();
-    }
+  const advanceSentenceNext = () => {
+    const f = State.focus;
+    f.s3Idx++;
+    f.s3Answered = false;
+    f.s3Ok = false;
+    if (f.s3Idx < f.s3Items.length) App.UI.render();
+    else finishSession();
   };
 
   /* =========================================================================
-     AI 1-LINE MNEMONIC TIP & IN-APP COACH DIAGNOSIS
+     AI RECENT 7-ACTIVE-DAY QUANTITATIVE COACH DIAGNOSIS
+     Analyzes ONLY: dayProgress, wordStats, mock history, DAY progress %, wrong change rate
      ========================================================================= */
-  const fetchWordAiTip = async (wordId, ctx = 'scan') => {
-    if (!Gemini.isConnected()) return showToast('먼저 상단에서 Gemini API를 연동해 주세요');
-    const book = getBook();
-    const f = State.focus;
-    const w = book?.words.find(x => x.id === wordId);
-    if (!w) return;
-
-    book.aiTips = book.aiTips || {};
-    if (book.aiTips[wordId]) {
-      App.UI.render();
-      return;
-    }
-
-    const reqToken = ++State.reqSeq.tip;
-    if (ctx === 'scan') f.scanAiLoading = true;
-    else f.qAiLoading = true;
-    App.UI.render();
-
-    const profile = getPurposeProfile(book.purpose);
-    try {
-      const prompt = `[${book.purpose || '토익'}] ${profile.tipDirective}\n단어 "${w.word}"(${w.meaning}) 암기 팁 JSON(이모지 금지): mnemonic(어원·연상법 45자 이내), collocation(시험 핵심 짝꿍·다의어·혼동어 60자 이내).`;
-      const res = await Gemini.call(
-        prompt,
-        {
-          type: 'OBJECT',
-          properties: {
-            mnemonic: { type: 'STRING' },
-            collocation: { type: 'STRING' }
-          },
-          required: ['mnemonic', 'collocation']
-        },
-        { fast: true, timeoutMs: 12000 }
-      );
-      if (res?.mnemonic) {
-        book.aiTips[wordId] = {
-          mnemonic: String(res.mnemonic).trim(),
-          collocation: String(res.collocation || '').trim()
-        };
-        Storage.save(false);
-      }
-    } catch (err) {
-      if (State.reqSeq.tip === reqToken) {
-        showToast(formatQuotaToast(err, 'AI 암기 팁 생성에 실패했습니다'));
-      }
-    } finally {
-      if (State.reqSeq.tip === reqToken) {
-        if (ctx === 'scan') f.scanAiLoading = false;
-        else f.qAiLoading = false;
-        if (State.view === 'focus') App.UI.render();
-      }
-    }
-  };
-
-  const saveAiTipToMemo = (wordId) => {
-    const book = getBook();
-    const tip = book?.aiTips?.[wordId];
-    if (!book || !tip) return;
-    const snippet = tip.collocation ? `${tip.mnemonic} · ${tip.collocation}` : tip.mnemonic;
-    const prev = (book.memos[wordId] || '').trim();
-    if (!prev) book.memos[wordId] = snippet;
-    else if (!prev.includes(tip.mnemonic)) book.memos[wordId] = `${prev} / ${snippet}`;
-    Storage.save(true);
-    App.UI.render();
-    showToast('AI 암기 팁을 메모에 저장했습니다');
-  };
-
   const runAiCoachDiagnosis = async () => {
     if (!Gemini.isConnected()) return showToast('먼저 상단에서 Gemini API를 연동해 주세요');
     if (State.aiReportLoading) return;
@@ -772,22 +1016,37 @@
     App.UI.render();
 
     const profile = getPurposeProfile(book.purpose);
-    const hist = (book.history || []).slice(-10);
-    const avg = hist.length ? Math.round(hist.reduce((s, x) => s + x.score, 0) / hist.length) : 0;
-    const weakDays = book.dayOrder.map(day => ({
-      day,
-      errs: book.words.filter(w => w.day === day).reduce((s, w) => s + (book.wordStats[w.id]?.wrongCount || 0), 0)
-    })).filter(x => x.errs > 0).sort((a, b) => b.errs - a.errs).slice(0, 3);
+    const counts = getBookWordCounts(book);
+    const recent7 = getRecentActive7DaysSummary(book);
 
-    const topWrong = book.words
-      .filter(w => (book.wordStats[w.id]?.wrongCount || 0) > 0)
+    const dailyLines = recent7.snaps.length
+      ? recent7.snaps.map(s => `${s.date}: 활동${s.activity}, 풀이${s.solved}, 오답${s.wrong}, 누적취약${s.weakCount ?? '-'}, 완료DAY ${s.doneDays ?? '-'}/${s.totalDays}`).join(' | ')
+      : '최근 활동 기록 없음';
+
+    const mockLines = recent7.recentMocks.length
+      ? recent7.recentMocks.map(m => `${m.date}:${m.score}%`).join(', ')
+      : '최근 7일 모의고사 기록 없음';
+
+    const topWeak = book.words
+      .filter(w => normalizeWordStatus(book.wordStats[w.id]?.status) === 'weak')
       .sort((a, z) => (book.wordStats[z.id]?.wrongCount || 0) - (book.wordStats[a.id]?.wrongCount || 0))
-      .slice(0, 12)
-      .map(w => `${w.word}(${w.meaning}, 오답 ${book.wordStats[w.id].wrongCount}회${book.memos[w.id] ? `, 메모:${book.memos[w.id]}` : ''})`)
-      .join('; ') || '아직 오답 없음';
+      .slice(0, 10)
+      .map(w => `${w.word}(${w.meaning}, 오답${book.wordStats[w.id].wrongCount}회)`)
+      .join(', ') || '없음';
 
-    const weakDayTxt = weakDays.map(x => `${x.day}(${x.errs}회)`).join(', ') || '없음';
-    const prompt = `영어 어휘 코치로서 이모지 없이 간결한 한국어 JSON 진단.\n코칭 방향: ${profile.coachDirective}\n데이터: 단어장 ${book.name}(${book.purpose || '토익'}), ${book.currentRound}회독, 평균정답률 ${avg}%, 취약DAY: ${weakDayTxt}, 오답: ${topWrong}.\n항목: summary(2문장), routine(3~4개 문자열), focusWords(최대 5개 {word,tip}, word는 반드시 단어장 영단어 원형만 표기).`;
+    const prompt = [
+      `영어 어휘 데이터 분석 코치로서 이모지 없이 간결한 한국어 JSON 진단.`,
+      `코칭 방향: ${profile.coachDirective}`,
+      `분석 범위: 최근 잔디가 칠해진 최대 7일 기준 정량 지표`,
+      `- 단어장: ${book.name} (${book.purpose || '기타'}, ${book.currentRound}회독)`,
+      `- DAY 진도 진행률: ${recent7.doneDays}/${recent7.totalDays} DAY (${recent7.progressPct}%)`,
+      `- 단어 숙련도(wordStats): 미학습 ${counts.unseen}, 취약 ${counts.weak}, 초급 ${counts.familiar}, 중급 ${counts.proficient}, 완전정복 ${counts.mastered}`,
+      `- 최근 활성 7일 오답 수 변화율: ${recent7.wrongChangeRate}`,
+      `- 최근 활성 7일 일자별 추이: ${dailyLines}`,
+      `- 최근 활성 7일 모의고사 추이: ${mockLines}`,
+      `- 현재 최다 취약 단어: ${topWeak}`,
+      `반환 JSON 항목: summary(최근 7일 수치 변화 중심 2문장), routine(구체적 실행 루틴 3~4개), focusWords(최대 5개 {word,tip}, word는 단어장 영단어 원형만 표기).`
+    ].join('\n');
 
     try {
       const res = await Gemini.call(
@@ -817,6 +1076,8 @@
       if (res?.summary) {
         book.lastAiReport = {
           date: localDateKey(),
+          activeDayCount: recent7.activeDates.length,
+          wrongChangeRate: recent7.wrongChangeRate,
           summary: String(res.summary).trim(),
           routine: Array.isArray(res.routine) ? res.routine.slice(0, 5).map(String) : [],
           focusWords: Array.isArray(res.focusWords) ? res.focusWords.slice(0, 5).map(x => ({
@@ -826,7 +1087,7 @@
         };
         State.aiReportCollapsed = false;
         Storage.save(true);
-        showToast('AI 정밀 학습 진단이 완료되었습니다');
+        showToast('최근 7일 기준 AI 정밀 진단이 완료되었습니다');
       }
     } catch (err) {
       if (State.reqSeq.diagnosis === reqToken) {
@@ -856,9 +1117,7 @@
     if (/^\d+$/.test(targetDay)) targetDay = `DAY ${targetDay}`;
     targetDay = normDay(targetDay);
 
-    if (!book.dayOrder.includes(targetDay)) {
-      book.dayOrder.push(targetDay);
-    }
+    if (!book.dayOrder.includes(targetDay)) book.dayOrder.push(targetDay);
 
     const example = (ed.example || '').trim();
     const translation = (ed.translation || '').trim();
@@ -870,106 +1129,115 @@
       if (memo) book.memos[newId] = memo;
       State.selectedDayByBook[book.id] = targetDay;
       Storage.save(true);
-      State.wordEditor = null;
       App.UI.closeModal();
       App.UI.render();
-      showToast(`'${word}' 단어가 추가되었습니다`);
-    } else {
-      const item = book.words.find(x => x.id === ed.wordId);
-      if (!item) return;
-      const oldDay = item.day;
-      const wordChanged = item.word !== word || item.meaning !== meaning;
-      item.day = targetDay;
-      item.word = word;
-      item.meaning = meaning;
-      item.example = example;
-      item.translation = translation;
-      if (memo) book.memos[item.id] = memo;
-      else delete book.memos[item.id];
-      if (wordChanged && book.aiTips) delete book.aiTips[item.id];
-
-      if (oldDay !== targetDay && !book.words.some(w => w.day === oldDay)) {
-        book.dayOrder = book.dayOrder.filter(d => d !== oldDay);
-        if (State.selectedDayByBook[book.id] === oldDay) State.selectedDayByBook[book.id] = targetDay;
-        if (book.lastStudiedDay === oldDay) book.lastStudiedDay = targetDay;
-      }
-
-      Storage.save(true);
-      State.wordEditor = null;
-      App.UI.closeModal();
-      App.UI.render();
-      showToast(`'${word}' 단어가 수정되었습니다`);
+      showToast(`'${word}' 단어를 ${targetDay}에 추가했습니다`);
+      return;
     }
+
+    const existing = book.words.find(w => w.id === ed.wordId);
+    if (!existing) return;
+    existing.day = targetDay;
+    existing.word = word;
+    existing.meaning = meaning;
+    existing.example = example;
+    existing.translation = translation;
+
+    if (memo) book.memos[existing.id] = memo;
+    else delete book.memos[existing.id];
+
+    book.dayOrder = book.dayOrder.filter(d => book.words.some(w => w.day === d));
+    if (!book.dayOrder.includes(targetDay)) book.dayOrder.push(targetDay);
+
+    Storage.save(true);
+    App.UI.closeModal();
+    App.UI.render();
+    showToast(`'${word}' 단어를 수정했습니다`);
   };
 
   const deleteWordFromBook = (wordId) => {
     const book = getBook();
     if (!book || !wordId) return;
-    if (book.words.length <= 1) return showToast('단어장에 최소 1개의 단어는 유지해야 합니다');
-
+    if (book.words.length <= 1) {
+      return showToast('단어장에 최소 1개의 단어는 남아 있어야 합니다');
+    }
     const target = book.words.find(w => w.id === wordId);
     if (!target) return;
-    const oldDay = target.day;
 
     book.words = book.words.filter(w => w.id !== wordId);
     delete book.wordStats[wordId];
     delete book.memos[wordId];
     if (book.bookmarks) delete book.bookmarks[wordId];
-    if (book.aiTips) delete book.aiTips[wordId];
 
-    if (!book.words.some(w => w.day === oldDay)) {
-      book.dayOrder = book.dayOrder.filter(d => d !== oldDay);
-      const fallbackDay = book.dayOrder[0] || 'DAY 1';
-      if (State.selectedDayByBook[book.id] === oldDay) State.selectedDayByBook[book.id] = fallbackDay;
-      if (book.lastStudiedDay === oldDay) book.lastStudiedDay = book.dayOrder[0] || null;
-      if (State.growthDayFilter === oldDay) State.growthDayFilter = 'ALL';
+    book.dayOrder = book.dayOrder.filter(d => book.words.some(w => w.day === d));
+    if (!book.dayOrder.includes(State.selectedDayByBook[book.id])) {
+      State.selectedDayByBook[book.id] = book.dayOrder[0] || 'DAY 1';
+    }
+    if (State.growthDayFilter !== 'ALL' && !book.dayOrder.includes(State.growthDayFilter)) {
+      State.growthDayFilter = 'ALL';
     }
 
     Storage.save(true);
-    State.wordEditor = null;
     App.UI.closeModal();
     App.UI.render();
-    showToast(`'${target.word}' 단어가 삭제되었습니다`);
+    showToast(`'${target.word}' 단어를 삭제했습니다`);
   };
 
   /* =========================================================================
-     WORD MATCH (INTEGRATED 60s COUNTDOWN ACROSS 3 ROUNDS)
+     WORD MATCH (60s INTEGRATED COUNTDOWN + SUPPLEMENT + DOUBLE-PENALTY GUARD)
      ========================================================================= */
-  const launchWordMatch = (scopeOverride = null) => {
+  const launchWordMatch = (scopeOverride) => {
     Timers.clearAll();
     const book = getBook();
     const scope = scopeOverride || State.matchScope;
-    let pool = book.words;
+    const needed = CFG.MATCH_MAX_ROUNDS * CFG.MATCH_PAIRS_PER_ROUND;
+    let pool = [];
 
     if (scope === 'wrong') {
-      const weak = book.words.filter(w => book.wordStats[w.id]?.status === 'weak');
-      pool = weak.length >= CFG.MATCH_PAIRS_PER_ROUND
-        ? weak
-        : [...weak, ...shuffle(book.words.filter(w => !weak.some(x => x.id === w.id)))].slice(0, Math.min(15, book.words.length));
+      const weak = book.words.filter(w => normalizeWordStatus(book.wordStats[w.id]?.status) === 'weak');
+      if (!weak.length) return showToast('취약 오답이 없습니다');
+      pool = weak.length >= needed
+        ? shuffle(weak)
+        : [...shuffle(weak), ...shuffle(book.words.filter(w => !weak.some(x => x.id === w.id)))];
     } else if (scope === 'bookmark') {
       const starred = book.words.filter(w => !!book.bookmarks?.[w.id]);
-      pool = starred.length >= CFG.MATCH_PAIRS_PER_ROUND
-        ? starred
-        : [...starred, ...shuffle(book.words.filter(w => !starred.some(x => x.id === w.id)))].slice(0, Math.min(15, book.words.length));
+      if (!starred.length) return showToast('별표로 저장된 단어가 없습니다');
+      pool = starred.length >= needed
+        ? shuffle(starred)
+        : [...shuffle(starred), ...shuffle(book.words.filter(w => !starred.some(x => x.id === w.id)))];
     } else if (scope === 'recent') {
-      const learnedDays = book.dayOrder.filter(d => Object.keys(book.dayProgress[d] || {}).length > 0);
-      const targetDay = book.lastStudiedDay || learnedDays[learnedDays.length - 1] || book.dayOrder[0];
-      pool = book.words.filter(w => w.day === targetDay);
+      const learned = book.dayOrder.filter(d => Object.keys(book.dayProgress[d] || {}).length > 0);
+      const targetDay = book.lastStudiedDay || learned[learned.length - 1] || book.dayOrder[0];
+      const dayWords = book.words.filter(w => w.day === targetDay);
+      if (dayWords.length >= needed) {
+        pool = shuffle(dayWords);
+      } else {
+        const otherLearned = book.words.filter(w => w.day !== targetDay && learned.includes(w.day));
+        const otherRest = book.words.filter(w => w.day !== targetDay && !learned.includes(w.day));
+        pool = [...shuffle(dayWords), ...shuffle(otherLearned), ...shuffle(otherRest)];
+      }
+    } else {
+      pool = shuffle(book.words);
     }
-    if (pool.length < CFG.MATCH_PAIRS_PER_ROUND) pool = book.words;
-    if (pool.length < CFG.MATCH_PAIRS_PER_ROUND) return showToast('짝맞추기는 최소 5단어 이상 필요합니다');
 
-    const shuffledPool = shuffle(pool);
+    if (pool.length < CFG.MATCH_PAIRS_PER_ROUND) {
+      return showToast('짝맞추기는 최소 5단어 이상 필요합니다');
+    }
+
     const maxRounds = CFG.MATCH_MAX_ROUNDS;
     const perRound = CFG.MATCH_PAIRS_PER_ROUND;
     const roundPools = [];
+    let cursor = 0;
+
     for (let r = 0; r < maxRounds; r++) {
-      const start = (r * perRound) % shuffledPool.length;
-      const pairs = [];
-      for (let i = 0; i < perRound; i++) {
-        pairs.push(shuffledPool[(start + i) % shuffledPool.length]);
+      let chunk = pool.slice(cursor, cursor + perRound);
+      cursor += perRound;
+      if (chunk.length < perRound) {
+        const usedIds = new Set(chunk.map(w => w.id));
+        const refill = shuffle(pool).filter(w => !usedIds.has(w.id));
+        chunk = [...chunk, ...refill.slice(0, perRound - chunk.length)];
       }
-      roundPools.push(pairs);
+      roundPools.push(chunk.slice(0, perRound));
     }
 
     const now = Date.now();
@@ -977,14 +1245,15 @@
       mode: 'match',
       day: '단어 짝맞추기',
       step: 'match',
-      matchPool: shuffledPool,
+      matchPool: pool,
       matchRoundPools: roundPools,
       matchRound: 0,
       matchMaxRounds: maxRounds,
       matchStart: now,
       matchEndTs: now + CFG.MATCH_DURATION_MS,
       matchDurationMs: CFG.MATCH_DURATION_MS,
-      matchTotalPairs: maxRounds * perRound
+      matchTotalPairs: maxRounds * perRound,
+      matchEverMatchedIds: []
     });
 
     State.view = 'focus';
@@ -1030,20 +1299,34 @@
     if (f.step !== 'match') return;
 
     const book = getBook();
+    const today = localDateKey();
+    const everMatched = new Set(f.matchEverMatchedIds || []);
     const missedMap = new Map();
 
     (f.matchRoundPools[f.matchRound] || []).forEach(w => {
-      if (!f.matchMatchedIds.includes(w.id)) missedMap.set(w.id, w);
+      if (!f.matchMatchedIds.includes(w.id) && !everMatched.has(w.id)) missedMap.set(w.id, w);
     });
     for (let r = f.matchRound + 1; r < f.matchMaxRounds; r++) {
-      (f.matchRoundPools[r] || []).forEach(w => missedMap.set(w.id, w));
+      (f.matchRoundPools[r] || []).forEach(w => {
+        if (!everMatched.has(w.id)) missedMap.set(w.id, w);
+      });
     }
 
     missedMap.forEach((w, wid) => {
-      const cur = book.wordStats[wid] || { status: 'unseen', wrongCount: 0, streak: 0 };
-      book.wordStats[wid] = { status: 'weak', wrongCount: (cur.wrongCount || 0) + 1, streak: 0 };
+      const outcome = applyWordOutcome(book.wordStats[wid], false, 'meaning', today);
+      book.wordStats[wid] = {
+        status: outcome.status,
+        wrongCount: outcome.wrongCount,
+        streak: outcome.streak,
+        firstLearnedAt: outcome.firstLearnedAt,
+        lastReviewedAt: outcome.lastReviewedAt
+      };
       if (!f.wrongItems.some(x => x.id === wid)) f.wrongItems.push(w);
     });
+
+    if (missedMap.size > 0) {
+      recordDailySnapshot(book, { solvedDelta: missedMap.size, wrongDelta: missedMap.size }, today);
+    }
 
     f.matchTimeout = true;
     f.matchElapsedSec = Math.round(f.matchDurationMs / 1000);
@@ -1066,13 +1349,17 @@
       const R = f.matchSelRight;
       f.matchSelLeft = null;
       f.matchSelRight = null;
+      const book = getBook();
+      const today = localDateKey();
 
       if (L === R) {
         f.matchMatchedIds.push(L);
+        if (!f.matchEverMatchedIds.includes(L)) f.matchEverMatchedIds.push(L);
         f.matchCompletedPairs++;
         f.matchCombo++;
         if (f.matchCombo > f.matchMaxCombo) f.matchMaxCombo = f.matchCombo;
-        logActivity(1);
+        logActivity(1, today);
+        recordDailySnapshot(book, { solvedDelta: 1, wrongDelta: 0 }, today);
         Storage.save(true);
 
         const isFinalClear = f.matchCompletedPairs >= f.matchTotalPairs
@@ -1100,11 +1387,17 @@
         f.matchCombo = 0;
         f.matchMistakes++;
         f.matchShakeIds = ['L_' + L, 'R_' + R];
-        const book = getBook();
         const wordObj = f.matchLeft.find(x => x.id === L);
-        const cur = book.wordStats[L] || { status: 'unseen', wrongCount: 0, streak: 0 };
-        book.wordStats[L] = { status: 'weak', wrongCount: (cur.wrongCount || 0) + 1, streak: 0 };
+        const outcome = applyWordOutcome(book.wordStats[L], false, 'meaning', today);
+        book.wordStats[L] = {
+          status: outcome.status,
+          wrongCount: outcome.wrongCount,
+          streak: outcome.streak,
+          firstLearnedAt: outcome.firstLearnedAt,
+          lastReviewedAt: outcome.lastReviewedAt
+        };
         if (wordObj && !f.wrongItems.some(x => x.id === L)) f.wrongItems.push(wordObj);
+        recordDailySnapshot(book, { solvedDelta: 1, wrongDelta: 1 }, today);
         Storage.save(true);
         App.UI.render();
         Timers.setTimeout(() => {
@@ -1119,7 +1412,7 @@
   };
 
   /* =========================================================================
-     SESSION COMPLETION (WITH HISTORY LABELS & 80% EBBINGHAUS PROMOTION)
+     SESSION COMPLETION
      ========================================================================= */
   const finishSession = () => {
     Timers.clearAll();
@@ -1132,6 +1425,7 @@
       f.sessionElapsedSec = Math.max(1, Math.floor((Date.now() - f.startTime) / 1000));
     }
 
+    const today = localDateKey();
     if (f.mode === 'day') {
       const hasQuiz = f.totalAnswered > 0;
       const acc = hasQuiz ? Math.round((f.totalCorrect / f.totalAnswered) * 100) : null;
@@ -1139,7 +1433,6 @@
       if (!book.dayProgress[f.day]) book.dayProgress[f.day] = {};
       const prevRec = book.dayProgress[f.day][rKey] || {};
       const prevAcc = prevRec.bestAcc || 0;
-      const today = localDateKey();
 
       let nextStage = Number(prevRec.reviewStage || 0);
       if (
@@ -1152,20 +1445,24 @@
         nextStage = Math.min(CFG.REVIEW_INTERVALS.length, nextStage + 1);
       }
 
-      book.dayProgress[f.day][rKey] = {
-        status: 'done',
-        bestAcc: hasQuiz ? Math.max(prevAcc, acc) : prevAcc,
-        lastCompletedAt: today,
-        reviewStage: nextStage
-      };
+      if (hasQuiz || f.s3Items.length > 0) {
+        book.dayProgress[f.day][rKey] = {
+          status: 'done',
+          bestAcc: hasQuiz ? Math.max(prevAcc, acc) : prevAcc,
+          lastCompletedAt: today,
+          reviewStage: nextStage
+        };
+      }
       if (hasQuiz) {
         book.history.push({ date: today, type: 'study', score: acc, label: f.day });
       }
+      recordDailySnapshot(book, { solvedDelta: 0, wrongDelta: 0 }, today);
       Storage.save(true);
     } else if (f.mode === 'mock') {
       if (f.totalAnswered > 0) {
         const acc = Math.round((f.totalCorrect / f.totalAnswered) * 100);
-        book.history.push({ date: localDateKey(), type: 'mock', score: acc, label: '모의고사' });
+        book.history.push({ date: today, type: 'mock', score: acc, label: '모의고사' });
+        recordDailySnapshot(book, { solvedDelta: 0, wrongDelta: 0 }, today);
         Storage.save(true);
       }
     }
@@ -1175,28 +1472,42 @@
   App.Engine = {
     buildQuizSets,
     pickDistractors,
+    selectDayWithExampleCheck,
+    openFillDayExamplesModal,
+    dismissExampleGenModal,
+    fillDayExamplesWithAi,
     launchDayStep,
     launchWrongQuiz,
     launchBookmarkQuiz,
     launchAiFocusQuiz,
     launchMockExam,
     launchWordMatch,
-    markScanWord,
+    advanceScanWord,
     undoScanWord,
     startQuizFromScan,
+    switchQuizMode,
     prepareQuizQuestion,
+    submitTypingAnswer,
+    overrideTypingAsCorrect,
+    tapQuizBankChip,
+    removeQuizBankChip,
+    clearQuizBank,
+    submitQuizBankAnswer,
     resolveQuizAnswer,
     advanceQuizNext,
     finishQuizStep,
     proceedToSentenceFromQuiz,
     loadStep3Sentences,
-    submitSentenceAnswer,
-    fetchWordAiTip,
-    saveAiTipToMemo,
+    tapS3BankChip,
+    removeS3BankChip,
+    clearS3Bank,
+    submitSentenceBankAnswer,
+    advanceSentenceNext,
     runAiCoachDiagnosis,
     saveWordEditor,
     deleteWordFromBook,
     handleMatchTap,
+    handleMatchTimeout,
     finishSession
   };
 })();

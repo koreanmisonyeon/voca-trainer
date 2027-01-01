@@ -3,7 +3,7 @@
 
   const App = (window.VocaApp = window.VocaApp || {});
   const { CFG, Utils, State } = App;
-  const { normDay, localDateKey, showToast, createSampleBook } = Utils;
+  const { normDay, localDateKey, normalizeWordStatus, showToast, createSampleBook } = Utils;
 
   const downloadBlob = (content, filename, mimeType) => {
     const blob = new Blob([content], { type: mimeType });
@@ -19,25 +19,82 @@
     .map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(','))
     .join('\n');
 
-  const detectCsvCols = (rows) => {
+  const EXACT_HEADER_KWS = new Set([
+    'day', 'days', 'unit', 'chapter', 'part', '일', '일차', '차', '주차', '단원',
+    'word', 'words', 'vocab', 'vocabulary', 'english', 'eng', '단어', '영단어', '표제어', '영어',
+    'meaning', 'mean', 'korean', 'kor', 'def', 'definition', '뜻', '의미', '한글', '한글뜻', '단어뜻',
+    'example', 'exam', 'sentence', '예문', '영어예문', '문장',
+    'translation', 'trans', '해석', '번역', '예문해석', '직독직해'
+  ]);
+  const SUBSTR_HEADER_KWS = [
+    'word', 'vocab', '단어', '표제어', '영어', 'mean', '의미', '한글',
+    'example', 'sentence', '예문', 'trans', '해석', '번역'
+  ];
+  const DAY_VALUE_RE = /^(?:(?:[a-z가-힣0-9_-]+\s+)?(?:day|unit|part|ch|chapter)\s*\d+|\d+\s*일차|\d+)$/i;
+
+  const isHeaderCell = (cell) => {
+    const low = String(cell || '').trim().toLowerCase();
+    if (!low || low.length > 24) return false;
+    if (DAY_VALUE_RE.test(low)) return false;
+    if (EXACT_HEADER_KWS.has(low)) return true;
+    if (/^(day|unit|part)\b/.test(low) && !/\d/.test(low)) return true;
+    return SUBSTR_HEADER_KWS.some(k => low.includes(k));
+  };
+
+  const detectHasHeader = (rows) => {
+    const first = rows?.[0] || [];
+    if (!first.length) return true;
+    const headerHits = first.filter(isHeaderCell).length;
+    if (headerHits >= 2) return true;
+
+    const hasDayValue = first.some(c => DAY_VALUE_RE.test(String(c || '').trim()));
+    const hasEngWord = first.some(c => {
+      const s = String(c || '').trim();
+      return !DAY_VALUE_RE.test(s) && /^[a-zA-Z][a-zA-Z\s'-]{1,32}$/.test(s);
+    });
+    const hasKorMeaning = first.some(c => /[\uAC00-\uD7A3]/.test(String(c || '').trim()));
+    if ((hasEngWord && hasKorMeaning) || (hasDayValue && (hasEngWord || hasKorMeaning))) {
+      return false;
+    }
+    return headerHits >= 1;
+  };
+
+  const detectCsvCols = (rows, hasHeader = true) => {
     const hdr = rows[0] || [];
-    const find = (kws) => hdr.findIndex(h => kws.some(k => (h || '').toLowerCase().includes(k)));
-    const dIdx = find(['day', '일', '차', 'unit']);
-    const wIdx = find(['word', '단어', '표제어', '영어', 'eng']);
-    const mIdx = find(['mean', '뜻', '의미', '한글', 'kor']);
-    const exIdx = find(['exam', '예문', 'sentence']);
-    const trIdx = find(['trans', '해석', '번역']);
-    return {
-      day: dIdx,
-      word: wIdx !== -1 ? wIdx : (dIdx === 0 ? 1 : 0),
-      meaning: mIdx !== -1 ? mIdx : (dIdx === 0 ? 2 : 1),
-      example: exIdx,
-      trans: trIdx
-    };
+    if (hasHeader) {
+      const find = (kws) => hdr.findIndex(h => kws.some(k => (h || '').toLowerCase().includes(k)));
+      const dIdx = find(['day', '일', '차', 'unit']);
+      const wIdx = find(['word', '단어', '표제어', '영어', 'eng']);
+      const mIdx = find(['mean', '뜻', '의미', '한글', 'kor']);
+      const exIdx = find(['exam', '예문', 'sentence']);
+      const trIdx = find(['trans', '해석', '번역']);
+      return {
+        day: dIdx,
+        word: wIdx !== -1 ? wIdx : (dIdx === 0 ? 1 : 0),
+        meaning: mIdx !== -1 ? mIdx : (dIdx === 0 ? 2 : 1),
+        example: exIdx,
+        trans: trIdx
+      };
+    }
+    const colCount = hdr.length;
+    let dIdx = -1;
+    let wIdx = 0;
+    let mIdx = Math.min(1, colCount - 1);
+    hdr.forEach((cell, i) => {
+      const s = String(cell || '').trim();
+      if (dIdx === -1 && DAY_VALUE_RE.test(s)) dIdx = i;
+    });
+    const engCol = hdr.findIndex((c, i) => i !== dIdx && /^[a-zA-Z][a-zA-Z\s'-]+$/.test(String(c || '').trim()));
+    const korCol = hdr.findIndex((c, i) => i !== dIdx && i !== engCol && /[\uAC00-\uD7A3]/.test(String(c || '').trim()));
+    if (engCol !== -1) wIdx = engCol;
+    else if (dIdx === 0 && colCount > 1) wIdx = 1;
+    if (korCol !== -1) mIdx = korCol;
+    else if (wIdx + 1 < colCount) mIdx = wIdx + 1;
+    return { day: dIdx, word: wIdx, meaning: mIdx, example: -1, trans: -1 };
   };
 
   /* =========================================================================
-     STORAGE MANAGER (localStorage + IndexedDB + File System Access API)
+     STORAGE MANAGER (Lossless v6 -> beta_7 Mastery & Snapshot Migration)
      ========================================================================= */
   const Storage = {
     db: null,
@@ -84,22 +141,41 @@
     },
 
     normalizeStore(raw) {
+      const today = localDateKey();
       const data = (raw && Array.isArray(raw.books) && raw.books.length) ? raw : {
         books: [createSampleBook()],
         activityLog: {},
         unsavedChanges: 0,
         lastBackupAt: null,
-        settings: { ttsAccent: 'en-US' }
+        settings: { ttsAccent: 'en-US', skipMastered: true }
       };
       data.books.forEach(b => {
         b.dayOrder = (b.dayOrder || []).map(normDay);
-        b.words = (b.words || []).map(w => ({ ...w, day: normDay(w.day) }));
+        b.words = (b.words || []).map(w => ({
+          ...w,
+          day: normDay(w.day),
+          example: String(w.example || ''),
+          translation: String(w.translation || w.exKo || '')
+        }));
         b.dayProgress = b.dayProgress || {};
         b.wordStats = b.wordStats || {};
+        // Lossless migration: legacy 'learning' -> 'familiar', preserve mastered via past firstLearnedAt
+        Object.keys(b.wordStats).forEach(wid => {
+          const st = b.wordStats[wid];
+          if (!st) return;
+          const nextStatus = normalizeWordStatus(st.status);
+          const firstLearnedAt = st.firstLearnedAt || (nextStatus === 'mastered' ? '2020-01-01' : (nextStatus !== 'unseen' ? today : null));
+          b.wordStats[wid] = {
+            status: nextStatus,
+            wrongCount: Number(st.wrongCount || 0),
+            streak: Number(st.streak || 0),
+            firstLearnedAt,
+            lastReviewedAt: st.lastReviewedAt || firstLearnedAt
+          };
+        });
         b.memos = b.memos || {};
         b.bookmarks = b.bookmarks || {};
-        b.aiTips = b.aiTips || {};
-        b.daySentences = b.daySentences || {};
+        b.dailySnapshots = b.dailySnapshots || {};
         b.lastAiReport = b.lastAiReport || null;
         b.history = b.history || [];
         b.currentRound = b.currentRound || 1;
@@ -108,7 +184,7 @@
       data.activityLog = data.activityLog || {};
       data.unsavedChanges = Number(data.unsavedChanges || 0);
       data.lastBackupAt = data.lastBackupAt || null;
-      data.settings = { ttsAccent: 'en-US', ...(data.settings || {}) };
+      data.settings = { ttsAccent: 'en-US', skipMastered: true, ...(data.settings || {}) };
       return data;
     },
 
@@ -143,58 +219,55 @@
     async writeLinkedFile() {
       if (!this.fileHandle) return;
       try {
-        const today = localDateKey();
         const w = await this.fileHandle.createWritable();
-        await w.write(JSON.stringify({ ...State.store, unsavedChanges: 0, lastBackupAt: today }, null, 2));
+        await w.write(JSON.stringify(State.store, null, 2));
         await w.close();
         State.store.unsavedChanges = 0;
-        State.store.lastBackupAt = today;
+        State.store.lastBackupAt = localDateKey();
         try { localStorage.setItem(CFG.STORE_KEY, JSON.stringify(State.store)); } catch {}
-        App.UI.render();
-      } catch {
-        this.fileHandle = null;
-        App.UI.render();
-        showToast('파일 실시간 연동이 끊겼습니다. 다시 연결해 주세요.');
-      }
+      } catch {}
     },
 
     async createLinkedFile() {
       try {
         const h = await window.showSaveFilePicker({
           suggestedName: 'voca_trainer_data.json',
-          types: [{ description: 'JSON', accept: { 'application/json': ['.json'] } }]
+          types: [{ description: 'JSON Data', accept: { 'application/json': ['.json'] } }]
         });
         this.fileHandle = h;
         this.savedHandle = h;
         await this.idbSet('fs_handle', h);
         await this.writeLinkedFile();
-        App.UI.closeModal();
-        showToast(`실시간 연동 시작: ${h.name}`);
-      } catch {}
+        showToast('로컬 파일과 연결되었습니다 (실시간 자동 저장)');
+        App.UI.render();
+      } catch (e) {
+        if (e.name !== 'AbortError') showToast('파일 연결에 실패했습니다');
+      }
     },
 
     async openLinkedFile() {
       try {
         const [h] = await window.showOpenFilePicker({
-          types: [{ description: 'JSON', accept: { 'application/json': ['.json'] } }]
+          types: [{ description: 'JSON Data', accept: { 'application/json': ['.json'] } }]
         });
-        const f = await h.getFile();
-        const parsed = JSON.parse(await f.text());
-        const books = parsed.books || parsed.decks;
-        if (!Array.isArray(books) || !books.length) throw new Error('Invalid');
-        App.Timers.clearAll();
-        State.store = this.normalizeStore({ ...parsed, books, unsavedChanges: 0, lastBackupAt: localDateKey() });
+        const txt = await (await h.getFile()).text();
+        const parsed = JSON.parse(txt);
+        if (!Array.isArray(parsed.books)) return showToast('올바른 보카 트레이너 데이터 파일이 아닙니다');
+
         this.fileHandle = h;
         this.savedHandle = h;
         await this.idbSet('fs_handle', h);
+        State.store = this.normalizeStore(parsed);
+        State.store.unsavedChanges = 0;
+        State.store.lastBackupAt = localDateKey();
         this.save(false);
-        App.UI.closeModal();
         State.view = 'library';
         State.activeBookId = null;
+        App.UI.closeModal();
         App.UI.render();
-        showToast(`파일 연결 및 복원 완료: ${h.name}`);
+        showToast('로컬 데이터 파일을 불러오고 연결했습니다');
       } catch (e) {
-        if (e?.name !== 'AbortError') showToast('올바른 보카 트레이너 JSON 파일이 아닙니다');
+        if (e.name !== 'AbortError') showToast('파일을 불러오지 못했습니다');
       }
     },
 
@@ -204,51 +277,64 @@
         const perm = await this.savedHandle.requestPermission({ mode: 'readwrite' });
         if (perm === 'granted') {
           this.fileHandle = this.savedHandle;
-          await this.writeLinkedFile();
-          App.UI.closeModal();
-          showToast(`이전 파일 다시 연결됨: ${this.fileHandle.name}`);
+          const txt = await (await this.fileHandle.getFile()).text();
+          try {
+            const parsed = JSON.parse(txt);
+            if (Array.isArray(parsed.books) && parsed.books.length) {
+              State.store = this.normalizeStore(parsed);
+            }
+          } catch {}
+          State.store.unsavedChanges = 0;
+          State.store.lastBackupAt = localDateKey();
+          this.save(false);
+          App.UI.render();
+          showToast('이전 파일에 다시 연결되었습니다');
         }
       } catch {
-        showToast('파일을 다시 선택해 연결해 주세요');
+        showToast('재연결에 실패했습니다. 파일을 다시 열어주세요');
       }
     },
 
     exportJson() {
-      App.Timers.flushMemoSave();
       const today = localDateKey();
-      const clean = { ...State.store, unsavedChanges: 0, lastBackupAt: today };
-      downloadBlob(
-        JSON.stringify(clean, null, 2),
-        `voca_trainer_backup_${today.replace(/-/g, '')}.json`,
-        'application/json'
-      );
       State.store.unsavedChanges = 0;
       State.store.lastBackupAt = today;
       this.save(false);
+      downloadBlob(JSON.stringify(State.store, null, 2), `voca_trainer_backup_${today}.json`, 'application/json');
       App.UI.render();
-      showToast('백업 파일이 저장되었습니다 (API 키 제외)');
+      showToast('백업 파일(JSON)을 저장했습니다');
     },
 
     exportBookCsv(book) {
-      if (!book) return;
-      App.Timers.flushMemoSave();
-      const rows = [['DAY', '영단어', '뜻', '예문', '해석', '내 메모']];
-      book.words.forEach(w => {
-        rows.push([w.day, w.word, w.meaning, w.example || '', w.translation || '', book.memos[w.id] || '']);
-      });
-      downloadBlob(toCsvString(rows), `${book.name}.csv`, 'text/csv;charset=utf-8;');
-      showToast('CSV 파일이 내보내기 되었습니다');
+      if (!book || !book.words.length) return showToast('내보낼 단어가 없습니다');
+      const rows = [
+        ['DAY', '영단어', '뜻', '예문', '해석', '내 메모', '별표'],
+        ...book.words.map(w => [
+          w.day || '',
+          w.word || '',
+          w.meaning || '',
+          w.example || '',
+          w.translation || '',
+          book.memos?.[w.id] || '',
+          book.bookmarks?.[w.id] ? 'Y' : ''
+        ])
+      ];
+      const safeName = String(book.name || 'vocab').replace(/[\\/:*?"<>|]+/g, '_').trim() || 'vocab';
+      downloadBlob(toCsvString(rows), `${safeName}_${localDateKey()}.csv`, 'text/csv;charset=utf-8;');
+      showToast(`'${book.name}' CSV 파일을 내보냈습니다`);
     },
 
     downloadSampleCsv() {
       const rows = [
         ['DAY', '영단어', '뜻', '예문', '해석'],
-        ['DAY 1', 'submit', '제출하다', 'All applicants must submit their resumes by Friday.', '모든 지원자는 금요일까지 이력서를 제출해야 한다.'],
-        ['DAY 1', 'confirm', '확인하다', 'Please call the front desk to confirm your reservation.', '예약을 확인하려면 프런트에 전화해 주세요.'],
-        ['DAY 2', 'eligible', '자격이 있는', 'Full-time staff are eligible for the health benefit.', '정규직 직원은 건강 복지 혜택을 받을 자격이 있다.']
+        ['DAY 1', 'submit', 'v. 제출하다', 'All applicants must submit their resumes by Friday.', '모든 지원자는 금요일까지 이력서를 제출해야 한다.'],
+        ['DAY 1', 'confirm', 'v. 확인하다', 'Please confirm your attendance at the meeting.', '회의 참석 여부를 확인해 주세요.'],
+        ['DAY 1', 'postpone', 'v. 연기하다', 'We had to postpone the launch due to bad weather.', '악천후로 인해 출시를 연기해야 했다.'],
+        ['DAY 2', 'implement', 'v. 시행하다', 'The company will implement a new remote work policy.', '회사는 새로운 원격 근무 정책을 시행할 것이다.'],
+        ['DAY 2', 'allocate', 'v. 배정하다', 'We need to allocate more budget to marketing.', '마케팅에 더 많은 예산을 배정해야 한다.']
       ];
-      downloadBlob(toCsvString(rows), 'voca_sample.csv', 'text/csv;charset=utf-8;');
-      showToast('샘플 CSV 양식이 다운로드되었습니다');
+      downloadBlob(toCsvString(rows), 'voca_trainer_sample.csv', 'text/csv;charset=utf-8;');
+      showToast('샘플 CSV 파일을 다운로드했습니다');
     },
 
     importJsonFile(file) {
@@ -256,16 +342,16 @@
       reader.onload = (ev) => {
         try {
           const parsed = JSON.parse(ev.target.result);
-          const books = parsed.books || parsed.decks;
-          if (!Array.isArray(books) || !books.length) throw new Error();
-          App.Timers.clearAll();
-          State.store = this.normalizeStore({ ...parsed, books, unsavedChanges: 0, lastBackupAt: parsed.lastBackupAt || localDateKey() });
+          if (!Array.isArray(parsed.books)) throw new Error();
+          State.store = this.normalizeStore(parsed);
+          State.store.unsavedChanges = 0;
+          State.store.lastBackupAt = localDateKey();
           this.save(false);
-          App.UI.closeModal();
           State.view = 'library';
           State.activeBookId = null;
+          App.UI.closeModal();
           App.UI.render();
-          showToast('백업 데이터를 복원했습니다');
+          showToast('백업 데이터를 성공적으로 복원했습니다');
         } catch {
           showToast('올바른 보카 트레이너 JSON 파일이 아닙니다');
         }
@@ -286,9 +372,10 @@
   };
 
   /* =========================================================================
-     RFC-4180 CSV PARSER (With Persistent Column Mapping Detection)
+     RFC-4180 CSV PARSER (Auto Header Detection + Column Persistence)
      ========================================================================= */
   const CSV = {
+    detectHasHeader,
     detectCols: detectCsvCols,
 
     parseText(text) {
@@ -323,22 +410,23 @@
       const reader = new FileReader();
       reader.onload = (ev) => {
         State.csv.buffer = ev.target.result;
-        try {
-          new TextDecoder('utf-8', { fatal: true }).decode(State.csv.buffer);
-          this.decode('utf-8');
-        } catch {
-          this.decode('euc-kr');
-        }
+        this.decode('utf-8', true);
       };
       reader.readAsArrayBuffer(file);
     },
 
-    decode(enc) {
+    decode(enc, autoSwitch = false) {
       if (!State.csv.buffer) return;
+      let txt = new TextDecoder(enc).decode(State.csv.buffer);
+      if (autoSwitch && enc === 'utf-8' && txt.includes('\uFFFD')) {
+        enc = 'euc-kr';
+        txt = new TextDecoder('euc-kr').decode(State.csv.buffer);
+      }
       State.csv.encoding = enc;
-      State.csv.rows = this.parseText(new TextDecoder(enc).decode(State.csv.buffer));
-      if (State.csv.rows.length < 2) { showToast('유효한 CSV 데이터가 아닙니다'); return; }
-      State.csv.cols = detectCsvCols(State.csv.rows);
+      const rows = this.parseText(txt);
+      State.csv.rows = rows;
+      State.csv.hasHeader = detectHasHeader(rows);
+      State.csv.cols = detectCsvCols(rows, State.csv.hasHeader);
       App.UI.renderModal();
     }
   };
