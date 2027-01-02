@@ -51,6 +51,8 @@
     qOverrideUsed: false,
     qPrevStatSnapshot: null,
     qAutoAdvancing: false,
+    qAutoSec: 0,
+    qAutoPaused: false,
     totalAnswered: 0,
     totalCorrect: 0,
     dayTotalAnswered: 0,
@@ -65,6 +67,10 @@
     s3Idx: 0,
     s3Answered: false,
     s3Ok: false,
+    s3FlexibleOk: false,
+    s3CanOverride: false,
+    s3OverrideUsed: false,
+    s3PrevStatSnapshot: null,
     // Word Match (60s integrated countdown)
     matchMode: 'meaning', // 'meaning' | 'reading' (JP only)
     matchPool: [],
@@ -105,6 +111,7 @@
     brandMenuOpen: false,
     roundPopoverOpen: false,
     settingsPopoverOpen: false,
+    practicePopover: null, // 'mockScope' | 'mockCount' | 'matchScope' | 'matchMode' | null
     deckMenuId: null,
 
     modal: null,
@@ -157,6 +164,7 @@
   const Timers = {
     quiz: null,
     match: null,
+    autoAdvanceInterval: null,
     timeouts: new Set(),
     memoTimer: null,
     memoFlushFn: null,
@@ -196,6 +204,7 @@
     clearAll() {
       if (this.quiz) { clearInterval(this.quiz); this.quiz = null; }
       if (this.match) { clearInterval(this.match); this.match = null; }
+      if (this.autoAdvanceInterval) { clearInterval(this.autoAdvanceInterval); this.autoAdvanceInterval = null; }
       for (const id of this.timeouts) window.clearTimeout(id);
       this.timeouts.clear();
       this.flushMemoSave();

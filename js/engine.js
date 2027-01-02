@@ -8,7 +8,7 @@
     normTypingAnswer, checkKoreanMeaningInput, checkJapaneseReadingInput,
     toHiragana, hasKanji, isJapaneseBook, generateJlptReadingTraps,
     normalizeWordStatus, applyWordOutcome, getRoundBankDifficulty,
-    buildWordBankQuestion, getTimerVisual, getPurposeProfile,
+    evaluateWordBankAssembly, buildWordBankQuestion, getTimerVisual, getPurposeProfile,
     showToast, speak
   } = Utils;
   const {
@@ -724,6 +724,8 @@
     f.qOverrideUsed = false;
     f.qPrevStatSnapshot = null;
     f.qAutoAdvancing = false;
+    f.qAutoSec = 0;
+    f.qAutoPaused = false;
     f.quizFrozenRemainMs = 0;
 
     const book = getBook();
@@ -892,6 +894,18 @@
     App.UI.render();
   };
 
+  const reorderQuizBankChip = (fromIdx, toIdx) => {
+    const f = State.focus;
+    if (f.qAnswered) return;
+    const bank = f.quizSets[f.setIdx]?.items?.[f.qIdx]?.bank;
+    if (!bank || !Array.isArray(bank.selectedIds)) return;
+    const len = bank.selectedIds.length;
+    if (fromIdx < 0 || fromIdx >= len || toIdx < 0 || toIdx >= len || fromIdx === toIdx) return;
+    const [moved] = bank.selectedIds.splice(fromIdx, 1);
+    bank.selectedIds.splice(toIdx, 0, moved);
+    App.UI.render();
+  };
+
   const submitQuizBankAnswer = () => {
     const f = State.focus;
     if (f.qAnswered) return;
@@ -899,12 +913,29 @@
     const bank = item?.bank;
     if (!bank) return;
     const byId = new Map(bank.pool.map(p => [p.id, p.text]));
-    const assembled = bank.selectedIds.map(id => byId.get(id) || '').join(' ').trim();
-    const ok = assembled === bank.answerText;
-    resolveQuizAnswer(ok, -1, false);
+    const selectedTexts = bank.selectedIds.map(id => byId.get(id) || '').filter(Boolean);
+    const evalRes = evaluateWordBankAssembly(selectedTexts, bank.correctOrder);
+    resolveQuizAnswer(evalRes.ok, -1, false, {
+      flexibleOk: evalRes.flexible,
+      canBankOverride: evalRes.canOverride
+    });
   };
 
-  const resolveQuizAnswer = (ok, chosenIdx = -1, isTimeout = false) => {
+  const pauseQuizAutoAdvance = () => {
+    const f = State.focus;
+    if (!f.qAutoAdvancing) return;
+    if (Timers.autoAdvanceInterval) {
+      clearInterval(Timers.autoAdvanceInterval);
+      Timers.autoAdvanceInterval = null;
+    }
+    f.qAutoAdvancing = false;
+    f.qAutoPaused = true;
+    f.qAutoSec = 0;
+    const btn = document.getElementById('fb-next-btn');
+    if (btn) btn.textContent = '다음 문제';
+  };
+
+  const resolveQuizAnswer = (ok, chosenIdx = -1, isTimeout = false, extra = {}) => {
     const f = State.focus;
     if (f.qAnswered) return;
     if (f.quizEndTs > 0) {
@@ -955,28 +986,48 @@
     logActivity(1, today);
     recordDailySnapshot(book, { solvedDelta: 1, wrongDelta: ok ? 0 : 1 }, today);
 
-    const canOverride = !ok && !isTimeout && activeType === 'typing_ko' && !!(f.qTypedValue && f.qTypedValue.trim());
+    const canTypingOverride = !ok && !isTimeout && activeType === 'typing_ko' && !!(f.qTypedValue && f.qTypedValue.trim());
+    const canBankOverride = !ok && !isTimeout && (activeType === 'sentence_bank' || activeType === 'sentence_lc_bank') && !!extra.canBankOverride;
+    const canOverride = canTypingOverride || canBankOverride;
     f.qFeedback = {
       ok,
       isTimeout,
+      flexibleOk: !!extra.flexibleOk,
       graduated: outcome.graduated,
       nextStatus: outcome.status,
       canOverride,
+      overrideKind: canBankOverride ? 'bank' : (canTypingOverride ? 'typing' : ''),
       wordObj: w
     };
     Storage.save(true);
 
     const shouldAutoAdvance = ok && round >= 2;
     f.qAutoAdvancing = shouldAutoAdvance;
+    f.qAutoSec = shouldAutoAdvance ? 10 : 0;
+    f.qAutoPaused = false;
     App.UI.render();
 
     if (shouldAutoAdvance) {
-      const delayMs = (activeType === 'blank' || activeType === 'jp_kanji') ? 1100 : (round >= 3 ? 480 : 680);
-      Timers.setTimeout(() => {
-        if (State.view === 'focus' && State.focus.step === 'quiz' && State.focus.qAnswered && State.focus.qAutoAdvancing) {
-          advanceQuizNext();
+      Timers.autoAdvanceInterval = setInterval(() => {
+        if (State.view !== 'focus' || State.focus.step !== 'quiz' || !State.focus.qAnswered || !State.focus.qAutoAdvancing) {
+          if (Timers.autoAdvanceInterval) {
+            clearInterval(Timers.autoAdvanceInterval);
+            Timers.autoAdvanceInterval = null;
+          }
+          return;
         }
-      }, delayMs);
+        State.focus.qAutoSec = Math.max(0, (State.focus.qAutoSec || 0) - 1);
+        if (State.focus.qAutoSec <= 0) {
+          clearInterval(Timers.autoAdvanceInterval);
+          Timers.autoAdvanceInterval = null;
+          advanceQuizNext();
+          return;
+        }
+        const nextBtn = document.getElementById('fb-next-btn');
+        if (nextBtn) {
+          nextBtn.textContent = `다음 문제 (${State.focus.qAutoSec}초 후 자동 이동)`;
+        }
+      }, 1000);
     }
   };
 
@@ -987,9 +1038,10 @@
     const item = f.quizSets[f.setIdx]?.items?.[f.qIdx];
     if (!item) return;
     const w = item.wordObj;
+    const activeType = item.activeType || item.type || 'typing_ko';
     const today = localDateKey();
 
-    const outcome = applyWordOutcome(f.qPrevStatSnapshot, true, 'typing_ko', today);
+    const outcome = applyWordOutcome(f.qPrevStatSnapshot, true, activeType, today);
     book.wordStats[w.id] = {
       status: outcome.status,
       wrongCount: outcome.wrongCount,
@@ -1098,6 +1150,10 @@
     f.s3Idx = 0;
     f.s3Answered = false;
     f.s3Ok = false;
+    f.s3FlexibleOk = false;
+    f.s3CanOverride = false;
+    f.s3OverrideUsed = false;
+    f.s3PrevStatSnapshot = null;
     App.UI.render();
   };
 
@@ -1128,6 +1184,18 @@
     App.UI.render();
   };
 
+  const reorderS3BankChip = (fromIdx, toIdx) => {
+    const f = State.focus;
+    if (f.s3Answered) return;
+    const bank = f.s3Items[f.s3Idx]?.bank;
+    if (!bank || !Array.isArray(bank.selectedIds)) return;
+    const len = bank.selectedIds.length;
+    if (fromIdx < 0 || fromIdx >= len || toIdx < 0 || toIdx >= len || fromIdx === toIdx) return;
+    const [moved] = bank.selectedIds.splice(fromIdx, 1);
+    bank.selectedIds.splice(toIdx, 0, moved);
+    App.UI.render();
+  };
+
   const submitSentenceBankAnswer = () => {
     const f = State.focus;
     const cur = f.s3Items[f.s3Idx];
@@ -1135,11 +1203,16 @@
 
     const book = getBook();
     const byId = new Map(cur.bank.pool.map(p => [p.id, p.text]));
-    const assembled = cur.bank.selectedIds.map(id => byId.get(id) || '').join(' ').trim();
-    const ok = assembled === cur.bank.answerText;
+    const selectedTexts = cur.bank.selectedIds.map(id => byId.get(id) || '').filter(Boolean);
+    const evalRes = evaluateWordBankAssembly(selectedTexts, cur.bank.correctOrder);
+    const ok = evalRes.ok;
 
+    f.s3PrevStatSnapshot = book.wordStats[cur.wordId] ? { ...book.wordStats[cur.wordId] } : null;
     f.s3Answered = true;
     f.s3Ok = ok;
+    f.s3FlexibleOk = evalRes.flexible;
+    f.s3CanOverride = evalRes.canOverride;
+    f.s3OverrideUsed = false;
 
     if (f.mode === 'day') markDayInProgress(book, f.day);
 
@@ -1163,11 +1236,43 @@
     App.UI.render();
   };
 
+  const overrideS3AsCorrect = () => {
+    const f = State.focus;
+    const cur = f.s3Items[f.s3Idx];
+    if (!cur || !f.s3Answered || !f.s3CanOverride || f.s3OverrideUsed) return;
+
+    const book = getBook();
+    const today = localDateKey();
+    const outcome = applyWordOutcome(f.s3PrevStatSnapshot, true, 'sentence_bank', today);
+    book.wordStats[cur.wordId] = {
+      status: outcome.status,
+      wrongCount: outcome.wrongCount,
+      streak: outcome.streak,
+      firstLearnedAt: outcome.firstLearnedAt,
+      lastReviewedAt: outcome.lastReviewedAt
+    };
+
+    const wIdx = f.wrongItems.findIndex(x => x.id === cur.wordId);
+    if (wIdx !== -1) f.wrongItems.splice(wIdx, 1);
+
+    recordDailySnapshot(book, { solvedDelta: 0, wrongDelta: -1 }, today);
+    f.s3Ok = true;
+    f.s3CanOverride = false;
+    f.s3OverrideUsed = true;
+    Storage.save(true);
+    App.UI.render();
+    showToast('정답으로 인정되었습니다');
+  };
+
   const advanceSentenceNext = () => {
     const f = State.focus;
     f.s3Idx++;
     f.s3Answered = false;
     f.s3Ok = false;
+    f.s3FlexibleOk = false;
+    f.s3CanOverride = false;
+    f.s3OverrideUsed = false;
+    f.s3PrevStatSnapshot = null;
     if (f.s3Idx < f.s3Items.length) App.UI.render();
     else finishSession();
   };
@@ -1684,7 +1789,9 @@
     tapQuizBankChip,
     removeQuizBankChip,
     clearQuizBank,
+    reorderQuizBankChip,
     submitQuizBankAnswer,
+    pauseQuizAutoAdvance,
     resolveQuizAnswer,
     advanceQuizNext,
     finishQuizStep,
@@ -1693,7 +1800,9 @@
     tapS3BankChip,
     removeS3BankChip,
     clearS3Bank,
+    reorderS3BankChip,
     submitSentenceBankAnswer,
+    overrideS3AsCorrect,
     advanceSentenceNext,
     runAiCoachDiagnosis,
     saveWordEditor,

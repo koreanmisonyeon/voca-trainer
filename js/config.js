@@ -6,9 +6,43 @@
   /* =========================================================================
      VERSION & DEVELOPER CHANGELOG (Folder Name = Version)
      ========================================================================= */
-  const APP_VERSION = 'beta_9';
+  const APP_VERSION = 'beta_10';
 
   const PATCH_NOTES = [
+    {
+      version: 'beta_10',
+      title: '유연 어순 채점 · 칩 드래그 · 모바일 팝오버 · UX 정교화',
+      summary: '어절 조립 한국어 유연 어순 채점(구문 블록·절 경계·서술어 고정+수동 정답 인정), 올려둔 어절 조각 드래그 순서 변경, 일본어 긴 문장 잘림 완전 수정, 2회독+ 자동 넘김 10초 대기 및 스마트 일시정지, 모바일 DAY·실전 훈련 팝오버 및 여백 정교화 적용',
+      sections: [
+        {
+          type: 'Added',
+          label: '추가됨',
+          items: [
+            '어절 조립 한국어 유연 어순 채점 엔진(evaluateWordBankAssembly): 관형어·수식어구·후치사구·보조용언·절 경계와 문장 끝 서술어(SOV)를 보존하면서 의미가 동일한 자연스러운 어순 변형(예: "지금 나는 밥을 먹습니다" ↔ "나는 지금 밥을 먹습니다", "추가 베개를 옷장에" ↔ "옷장에 추가 베개를")을 정답으로 인정하고, 비문 어순은 엄격히 오답 처리',
+            '어절 조립 수동 정답 인정 안전장치: 오답 조각 없이 정답 조각만 모두 사용했으나 유연 어순 규칙에 걸린 경우 "내 답 정답 인정" 버튼 제공',
+            '올려둔 어절 조각 드래그 순서 변경: 문장 훈련·모의고사 어절 조립에서 올려둔 칩을 터치(모바일)·마우스(PC)로 끌어 자유롭게 순서를 재배치할 수 있는 Pointer Events 드래그 앤 드롭 추가',
+            '실전 훈련 탭 모바일 옵션 팝오버: 좁은 화면에서 모의고사·짝맞추기의 출제 범위·문항 수·매칭 방식을 현재 적용 값이 표시되는 선택 바 + 설정 스타일 팝오버로 전환'
+          ]
+        },
+        {
+          type: 'Improved',
+          label: '개선됨',
+          items: [
+            '2회독+ 정답 자동 넘김 대기 시간을 10초로 확대하고 버튼에 남은 초 카운트다운 표시 추가, 피드백 메모 입력·발음 듣기·별표 조작 시 자동 넘김을 즉시 일시정지하도록 스마트 정지 적용',
+            '모바일 학습 탭에서 DAY 제목과 진행률 원형 링이 항상 나란히 한 줄에 배치되도록 구조를 개선하고 상·하단 과도한 모바일 여백 축소',
+            '실전 훈련 전 범위 통합 모의고사 카드에서 "20s · 35s · 45s" 배지 제거, 짝맞추기 시작하기 버튼 브랜드 메인 컬러 통일 및 한국어 어절 분할 시 수식어+피수식어 결합 우선도 개선'
+          ]
+        },
+        {
+          type: 'Fixed',
+          label: '수정됨',
+          items: [
+            '띄어쓰기 없는 긴 일본어 예문이 전역 word-break: keep-all 때문에 카드 밖으로 뚫고 잘리던 문제 수정(.jp-text/[lang="ja"] 전용 normal + overflow-wrap: anywhere + line-break: strict 적용)',
+            '모바일 터치(iOS Safari)에서 탭 전환·버튼 탭 후 다른 버튼에 :hover 색상이 눌린 채로 남던 현상을 앱 전체 :hover 규칙 @media (hover: hover) 격리 + tap-highlight 제거 + 화면 전환 시 포커스 해제로 완전 해결'
+          ]
+        }
+      ]
+    },
     {
       version: 'beta_9',
       title: 'JLPT 일본어 · 엑셀 업로드 · 타임머신 백업 · 스마트 병합',
@@ -792,6 +826,216 @@
 
   const getRoundBankDifficulty = (round = 1) => (round >= 3 ? 'hard' : round === 2 ? 'medium' : 'easy');
 
+  const KO_BOUND_HEADS = new Set([
+    '위해', '위해서', '위한', '통해', '통해서', '통한', '대해', '대해서', '대한',
+    '관해', '관해서', '관한', '따라', '따라서', '인해', '인해서', '대신', '대신에',
+    '전에', '후에', '이후에', '이전에', '동안', '동안에', '중에', '중에서',
+    '안에', '밖에', '위에', '아래에', '앞에', '뒤에', '옆에', '때', '때에', '때문에',
+    '것', '것이', '것을', '것은', '것도', '것이다', '것입니다',
+    '수', '수가', '수를', '수는', '데', '데에', '줄', '법', '법을', '뿐',
+    '여부', '여부를', '예정이다', '예정입니다', '계획이다', '계획입니다',
+    '생각이다', '생각입니다', '원본을', '기한을', '정책을', '혜택을'
+  ]);
+
+  const KO_MOVABLE_ADVERBS = new Set([
+    '지금', '오늘', '내일', '어제', '항상', '매일', '바로', '곧', '이미', '아직',
+    '먼저', '다시', '함께', '모두', '갑자기', '천천히', '빨리', '쉽게', '열심히',
+    '효과적으로', '직접', '자주', '가끔', '전혀', '깔끔하게', '반드시', '꼭',
+    '보통', '대개', '보통은', '최근', '최근에', '요즘', '가끔씩', '종종', '계속',
+    '잠시', '금방', '방금', '이제', '마침내', '결국', '다행히', '불행히',
+    '안전하게', '정확하게', '신속하게', '충분히', '완전히', '즉시', '현재', '당장'
+  ]);
+
+  const KO_PARTICLE_END_RE = /(?:에서|에게|한테|으로|부터|까지|처럼|보다|마다|이며|이고|에는|에도|과는|와는|로는|로도|은|는|이|가|을|를|에|로|와|과|도|만|께)$/;
+  const KO_ADNOMINAL_VERB_END_RE = /(?:하는|되는|있는|없는|오는|가는|보는|주는|받는|쓰는|읽는|먹는|사는|내는|드는|타는|만드는|보내는|모르는|외우는|지내는|진정하는|일하는|공부하는|기다리는|사용하는|제공하는|통하는|남은|끝난|일한|연습한|변경될|참가할|출발할|개조할|시행할|제출할|협상할|점검할|환급할|준수할|위임할|받을|할|될|좋은|나쁜|큰|작은|높은|낮은|많은|적은|어려운|쉬운|강한|약한|빠른|느린|소중한|중요한|새로운|오래된|깨끗한|복잡한|간단한|가능한|필요한|유명한|친절한|따뜻한|차가운|다른|같은|긴|먼|젊은|늙은|밝은|깊은|넓은|좁은|짧은|맑은)$/;
+  const KO_CLAUSE_END_RE = /(?:으면|면|지만|는데|은데|는데도|니까|으니까|므로|으므로|면서|으면서|자마자|도록|려고|으려고|거나|든지|더라도|기\s*때문에|때문에|기\s*전에|기\s*후에|해서|아서|어서)$/;
+  const KO_AUX_HEAD_RE = /^(?:주세요|주셨다|주었다|주십시오|줍니다|준다|버렸다|버렸습니다|있다|있습니다|있었다|있었습니다|없다|없습니다|없었다|없었습니다|한다|합니다|했다|했습니다|된다|됩니다|되었다|되었습니다|안|못|수|것이다|것입니다|예정이다|예정입니다|계획이다|계획입니다|생각이다|생각입니다|싶다|싶습니다|같다|같습니다|보았다|보았습니다|하고|되고|와|가)/;
+  const KO_AUX_PREV_RE = /(?:해야|할|될|해|아|어|고|게|지|수|것|것이|것을|법을|줄|안|못|잘|매우|아주|너무|더|도록|려고|와|두고|보고|받고|하고|되고|잊어서는|알아|찾아|치워|설명해|연락해|주의해|이해하기)$/;
+
+  const getChunkFirstWord = (chunk) => String(chunk || '').trim().split(/\s+/)[0] || '';
+  const getChunkLastWord = (chunk) => {
+    const parts = String(chunk || '').trim().split(/\s+/).filter(Boolean);
+    return parts.length ? parts[parts.length - 1] : '';
+  };
+
+  const KO_BLOCK_CLOSERS = new Set([
+    '위해', '위해서', '통해', '통해서', '대해', '대해서', '관해', '관해서',
+    '따라', '따라서', '인해', '인해서', '대신', '대신에',
+    '전에', '후에', '이후에', '이전에', '동안', '동안에', '중에', '중에서',
+    '안에', '밖에', '위에', '아래에', '앞에', '뒤에', '옆에', '때', '때에', '때문에'
+  ]);
+
+  const KO_PRENOUN_MODIFIERS = new Set([
+    '추가', '무료', '유료', '신규', '기존', '임시', '정기', '별도', '사전', '사후',
+    '자체', '자동', '수동', '기초', '기본', '필수', '핵심', '주요', '일반', '특별',
+    '전용', '공식', '최종', '최대', '최소', '최고', '최저', '전액', '전체', '일부',
+    '모든', '각종', '여러', '다른', '새', '새로운', '헌', '이', '그', '저', '각', '매',
+    '국가', '회사', '업무', '안전', '원격', '메인', '잠정', '출장', '봉사', '창고',
+    '데이터', '프로젝트', '건강보험', '정규직', '신입', '첫', '마지막', '한', '두', '세', '네'
+  ]);
+
+  const isTightKoPair = (curChunk, nextChunk) => {
+    const cur = String(curChunk || '').trim();
+    const next = String(nextChunk || '').trim();
+    if (!cur || !next) return false;
+    const curLast = getChunkLastWord(cur);
+    const nextFirst = getChunkFirstWord(next);
+
+    // 0. Postpositional block closers (위해/통해/대해/인해/전에/후에...) finish their own block
+    if (KO_BLOCK_CLOSERS.has(curLast)) return false;
+    // 1. Pre-noun modifiers that may coincidentally end in a particle syllable (e.g. 추가/국가/기초/주요/별도)
+    if (KO_PRENOUN_MODIFIERS.has(curLast) || KO_PRENOUN_MODIFIERS.has(cur)) return true;
+    // 2. Genitive (~의) + head noun
+    if (curLast.length >= 2 && curLast.endsWith('의') && !KO_MOVABLE_ADVERBS.has(curLast)) return true;
+    // 3. Preceding chunk + postposition / bound noun head (e.g., 편안함을 + 위해, 회의 + 전에)
+    if (KO_BOUND_HEADS.has(nextFirst) || KO_BOUND_HEADS.has(next)) return true;
+    // 4. Auxiliary / compound verb link (e.g., 연락해 + 주세요, 두고 + 와 + 버렸다)
+    if (KO_AUX_HEAD_RE.test(nextFirst) && KO_AUX_PREV_RE.test(curLast)) return true;
+    // 5. Nominalizer (~기) + 위해/전에/후에/때문에
+    if (curLast.endsWith('기') && /^(?:위해|위해서|전에|후에|때문에|쉽게|어렵게)/.test(nextFirst)) return true;
+    // 6. Adnominal verb / adjective modifier (e.g., 강한 + 태풍이, 새로운 + 문법을)
+    if (KO_ADNOMINAL_VERB_END_RE.test(curLast)) return true;
+    // 7. Bare noun / determiner without case particle (e.g., 프로젝트 + 마감, 안전 + 교육은)
+    if (!KO_PARTICLE_END_RE.test(curLast) && !KO_MOVABLE_ADVERBS.has(cur) && !KO_MOVABLE_ADVERBS.has(curLast) && !KO_CLAUSE_END_RE.test(curLast)) {
+      return true;
+    }
+    return false;
+  };
+
+  const isClauseBoundaryChunk = (curChunk, nextChunk) => {
+    if (!nextChunk) return false;
+    const cur = String(curChunk || '').trim();
+    const curLast = getChunkLastWord(cur);
+    const nextFirst = getChunkFirstWord(nextChunk);
+    if (!KO_CLAUSE_END_RE.test(cur) && !KO_CLAUSE_END_RE.test(curLast)) return false;
+    // Do NOT split if ~아/어/해/서 is directly followed by an auxiliary verb (e.g., 연락해 주세요, 두고 와 버렸다)
+    if (/(?:해서|아서|어서)$/.test(curLast) && KO_AUX_HEAD_RE.test(nextFirst)) return false;
+    return true;
+  };
+
+  const buildKoreanClauseStructure = (correctOrder) => {
+    // 1. Split correctOrder into sequential clauses
+    const rawClauses = [];
+    let current = [];
+    for (let i = 0; i < correctOrder.length; i++) {
+      current.push(correctOrder[i]);
+      if (i < correctOrder.length - 1 && isClauseBoundaryChunk(correctOrder[i], correctOrder[i + 1])) {
+        rawClauses.push(current);
+        current = [];
+      }
+    }
+    if (current.length) rawClauses.push(current);
+
+    // 2. For each clause, lock trailing SOV predicate chain and group remaining chunks into indivisible phrase blocks
+    return rawClauses.map(chunks => {
+      let predStart = chunks.length - 1;
+      while (predStart > 0) {
+        const prev = chunks[predStart - 1];
+        const head = chunks[predStart];
+        const prevLast = getChunkLastWord(prev);
+        const headFirst = getChunkFirstWord(head);
+        const isAuxLink = (KO_AUX_HEAD_RE.test(headFirst) && KO_AUX_PREV_RE.test(prevLast))
+          || (/^(?:안|못|잘|매우|아주|너무|더|훨씬|가장|꼭|절대)$/.test(prevLast))
+          || (prevLast.endsWith('기') && /^(?:쉽게|어렵게|위해|위해서|전에|후에|때문에)/.test(headFirst))
+          || (KO_BOUND_HEADS.has(headFirst) && (prevLast.endsWith('을') || prevLast.endsWith('를') || prevLast.endsWith('이') || prevLast.endsWith('가') || !KO_PARTICLE_END_RE.test(prevLast)));
+        if (isAuxLink) predStart--;
+        else break;
+      }
+
+      const lockedTail = chunks.slice(predStart);
+      const prefix = chunks.slice(0, predStart);
+
+      const blocks = [];
+      let i = 0;
+      while (i < prefix.length) {
+        const grp = [prefix[i]];
+        while (i + 1 < prefix.length && isTightKoPair(prefix[i], prefix[i + 1])) {
+          i++;
+          grp.push(prefix[i]);
+        }
+        blocks.push(grp);
+        i++;
+      }
+
+      return { totalLen: chunks.length, blocks, lockedTail };
+    });
+  };
+
+  const matchBlocksPermutation = (slice, blocks) => {
+    const used = new Array(blocks.length).fill(false);
+    const dfs = (pos) => {
+      if (pos === slice.length) return used.every(Boolean);
+      for (let b = 0; b < blocks.length; b++) {
+        if (used[b]) continue;
+        const blk = blocks[b];
+        if (pos + blk.length > slice.length) continue;
+        let ok = true;
+        for (let k = 0; k < blk.length; k++) {
+          if (slice[pos + k] !== blk[k]) { ok = false; break; }
+        }
+        if (ok) {
+          used[b] = true;
+          if (dfs(pos + blk.length)) return true;
+          used[b] = false;
+        }
+      }
+      return false;
+    };
+    return dfs(0);
+  };
+
+  const evaluateWordBankAssembly = (selectedTexts, correctOrder) => {
+    const sel = (selectedTexts || []).map(s => String(s || '').trim()).filter(Boolean);
+    const cor = (correctOrder || []).map(s => String(s || '').trim()).filter(Boolean);
+    if (!sel.length || !cor.length) {
+      return { ok: false, flexible: false, sameMultiset: false, canOverride: false };
+    }
+
+    // 1. Exact match
+    if (sel.length === cor.length && sel.every((t, i) => t === cor[i])) {
+      return { ok: true, flexible: false, sameMultiset: true, canOverride: false };
+    }
+
+    // 2. Exact multiset check (zero distractor chips, zero missing chips)
+    if (sel.length !== cor.length) {
+      return { ok: false, flexible: false, sameMultiset: false, canOverride: false };
+    }
+    const selSorted = [...sel].sort();
+    const corSorted = [...cor].sort();
+    const sameMultiset = selSorted.every((t, i) => t === corSorted[i]);
+    if (!sameMultiset) {
+      return { ok: false, flexible: false, sameMultiset: false, canOverride: false };
+    }
+
+    // 3. Clause-bounded, modifier-locked, SOV-predicate-locked flexible Korean grading
+    const clauses = buildKoreanClauseStructure(cor);
+    let cursor = 0;
+    let allClausesOk = true;
+    for (const cl of clauses) {
+      const slice = sel.slice(cursor, cursor + cl.totalLen);
+      cursor += cl.totalLen;
+      const tailLen = cl.lockedTail.length;
+      const sliceTail = slice.slice(slice.length - tailLen);
+      const tailMatches = cl.lockedTail.every((t, idx) => sliceTail[idx] === t);
+      if (!tailMatches) {
+        allClausesOk = false;
+        break;
+      }
+      const slicePrefix = slice.slice(0, slice.length - tailLen);
+      if (!matchBlocksPermutation(slicePrefix, cl.blocks)) {
+        allClausesOk = false;
+        break;
+      }
+    }
+
+    if (allClausesOk && cursor === sel.length) {
+      return { ok: true, flexible: true, sameMultiset: true, canOverride: false };
+    }
+
+    // Same multiset (0 distractors) but failed syntactic check -> allow user manual override
+    return { ok: false, flexible: false, sameMultiset: true, canOverride: true };
+  };
+
   const splitKoreanIntoChunks = (koreanSentence, minChunks, maxChunks) => {
     const cleaned = String(koreanSentence || '')
       .trim()
@@ -806,7 +1050,9 @@
       let bestScore = Infinity;
       for (let i = 0; i < tokens.length - 1; i++) {
         const pairLen = tokens[i].length + tokens[i + 1].length;
-        const score = pairLen + (tokens[i].length <= 2 ? -1.5 : 0);
+        const tightBonus = isTightKoPair(tokens[i], tokens[i + 1]) ? -3.0 : 0;
+        const clausePenalty = isClauseBoundaryChunk(tokens[i], tokens[i + 1]) ? 6.0 : 0;
+        const score = pairLen + (tokens[i].length <= 2 ? -1.5 : 0) + tightBonus + clausePenalty;
         if (score < bestScore) {
           bestScore = score;
           bestIdx = i;
@@ -1247,6 +1493,7 @@
     applyWordOutcome,
     getRoundBankDifficulty,
     splitKoreanIntoChunks,
+    evaluateWordBankAssembly,
     buildWordBankQuestion,
     localDateKey,
     daysBetween,

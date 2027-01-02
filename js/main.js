@@ -203,14 +203,18 @@
     'toggle-deck-menu', 'open-rename-book', 'export-book-csv',
     'open-reset-book', 'open-delete-book', 'toggle-bookmark',
     'speak-text', 'toggle-brand-menu', 'toggle-round-popover',
-    'toggle-settings-popover', 'set-theme-accent', 'toggle-furigana'
+    'toggle-settings-popover', 'toggle-practice-popover', 'set-practice-opt',
+    'set-theme-accent', 'toggle-furigana'
   ]);
+
+  let suppressBankClickUntil = 0;
 
   const Actions = {
     'toggle-brand-menu'() {
       State.brandMenuOpen = !State.brandMenuOpen;
       State.settingsPopoverOpen = false;
       State.roundPopoverOpen = false;
+      State.practicePopover = null;
       State.deckMenuId = null;
       render();
     },
@@ -219,7 +223,26 @@
       State.settingsPopoverOpen = !State.settingsPopoverOpen;
       State.brandMenuOpen = false;
       State.roundPopoverOpen = false;
+      State.practicePopover = null;
       State.deckMenuId = null;
+      render();
+    },
+
+    'toggle-practice-popover'(btn) {
+      const key = btn.dataset.popKey;
+      State.practicePopover = State.practicePopover === key ? null : key;
+      State.brandMenuOpen = false;
+      State.roundPopoverOpen = false;
+      State.settingsPopoverOpen = false;
+      State.deckMenuId = null;
+      render();
+    },
+
+    'set-practice-opt'(btn) {
+      const k = btn.dataset.key;
+      const v = btn.dataset.val;
+      State[k] = k === 'mockCount' ? Number(v) : v;
+      State.practicePopover = null;
       render();
     },
 
@@ -237,16 +260,19 @@
 
     'go-library'() {
       Timers.clearAll();
+      try { document.activeElement?.blur?.(); } catch {}
       State.view = 'library';
       State.activeBookId = null;
       State.brandMenuOpen = false;
       State.roundPopoverOpen = false;
       State.settingsPopoverOpen = false;
+      State.practicePopover = null;
       State.deckMenuId = null;
       render();
     },
 
     'open-book'(btn) {
+      try { document.activeElement?.blur?.(); } catch {}
       State.activeBookId = btn.dataset.bookId;
       State.view = 'book';
       State.activeTab = 'study';
@@ -257,6 +283,7 @@
       State.brandMenuOpen = false;
       State.roundPopoverOpen = false;
       State.settingsPopoverOpen = false;
+      State.practicePopover = null;
       State.deckMenuId = null;
       render();
     },
@@ -353,9 +380,11 @@
 
     'switch-tab'(btn) {
       Timers.flushMemoSave();
+      try { document.activeElement?.blur?.(); } catch {}
       State.activeTab = btn.dataset.tab;
       State.roundPopoverOpen = false;
       State.settingsPopoverOpen = false;
+      State.practicePopover = null;
       render();
     },
 
@@ -363,6 +392,7 @@
       State.roundPopoverOpen = !State.roundPopoverOpen;
       State.settingsPopoverOpen = false;
       State.brandMenuOpen = false;
+      State.practicePopover = null;
       render();
     },
 
@@ -415,8 +445,8 @@
     'launch-wrong-quiz'() { Engine.launchWrongQuiz(); },
     'launch-bookmark-quiz'() { Engine.launchBookmarkQuiz(); },
     'launch-ai-focus-quiz'() { Engine.launchAiFocusQuiz(); },
-    'launch-mock'() { Engine.launchMockExam(); },
-    'launch-match'(btn) { Engine.launchWordMatch(btn.dataset.scope); },
+    'launch-mock'() { State.practicePopover = null; Engine.launchMockExam(); },
+    'launch-match'(btn) { State.practicePopover = null; Engine.launchWordMatch(btn.dataset.scope); },
 
     'set-opt'(btn) {
       const k = btn.dataset.key;
@@ -543,7 +573,9 @@
     /* --- Focus View Actions --- */
     'exit-focus'() {
       Timers.clearAll();
+      try { document.activeElement?.blur?.(); } catch {}
       State.modal = null;
+      State.practicePopover = null;
       State.view = 'book';
       render();
     },
@@ -578,6 +610,7 @@
     'remove-s3-bank'(btn) { Engine.removeS3BankChip(btn.dataset.chipId); },
     'clear-s3-bank'() { Engine.clearS3Bank(); },
     'submit-s3-bank'() { Engine.submitSentenceBankAnswer(); },
+    'override-s3-ok'() { Engine.overrideS3AsCorrect(); },
     's3-next'() { Engine.advanceSentenceNext(); },
     'open-s3-complete'() { State.modal = 'confirmSentenceComplete'; renderModal(); },
     'confirm-sentence-complete'() { Engine.finishSession(); },
@@ -591,6 +624,7 @@
       State.brandMenuOpen = false;
       State.settingsPopoverOpen = false;
       State.roundPopoverOpen = false;
+      State.practicePopover = null;
       if (State.modal === 'api') {
         State.apiModal = {
           draftKey: Gemini.getKey(),
@@ -853,9 +887,156 @@
   };
 
   /* =========================================================================
+     WORD BANK DRAG-AND-DROP REORDER CONTROLLER (TOUCH + MOUSE POINTER EVENTS)
+     ========================================================================= */
+  const setupWordBankDrag = () => {
+    let drag = null;
+
+    const cleanupVisuals = () => {
+      if (!drag) return;
+      if (drag.ghostEl && drag.ghostEl.parentNode) drag.ghostEl.parentNode.removeChild(drag.ghostEl);
+      if (drag.chipEl) drag.chipEl.classList.remove('dragging-src');
+      if (drag.zoneEl) {
+        drag.zoneEl.querySelectorAll('.wb-chip.in-answer').forEach(el => {
+          el.classList.remove('drop-before', 'drop-after');
+        });
+      }
+      drag = null;
+    };
+
+    const computeDropTarget = (zoneEl, fromIdx, clientX, clientY) => {
+      const chips = Array.from(zoneEl.querySelectorAll('.wb-chip.in-answer'));
+      if (chips.length < 2) return { toIdx: fromIdx, indicatorEl: null, indicatorCls: '' };
+
+      // Find the chip whose vertical center is closest to pointer Y, then horizontal proximity
+      let bestChip = chips[fromIdx];
+      let bestScore = Infinity;
+      for (const el of chips) {
+        const r = el.getBoundingClientRect();
+        const cy = r.top + r.height / 2;
+        const cx = r.left + r.width / 2;
+        const dy = Math.abs(clientY - cy);
+        const dx = Math.abs(clientX - cx);
+        // Strongly prioritize same wrapped row
+        const rowPenalty = dy > r.height * 0.65 ? dy * 6 : dy;
+        const score = rowPenalty + dx;
+        if (score < bestScore) {
+          bestScore = score;
+          bestChip = el;
+        }
+      }
+
+      const bestIdx = Number(bestChip.dataset.answerIdx);
+      const r = bestChip.getBoundingClientRect();
+      const placeAfter = clientX >= (r.left + r.width / 2);
+      const visualSlot = placeAfter ? bestIdx + 1 : bestIdx;
+
+      let toIdx = visualSlot > fromIdx ? visualSlot - 1 : visualSlot;
+      toIdx = Math.max(0, Math.min(chips.length - 1, toIdx));
+
+      return {
+        toIdx,
+        indicatorEl: bestChip,
+        indicatorCls: placeAfter ? 'drop-after' : 'drop-before'
+      };
+    };
+
+    document.addEventListener('pointerdown', (e) => {
+      if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+      const chip = e.target.closest('.wb-chip.in-answer');
+      if (!chip || chip.disabled) return;
+      const zone = chip.closest('[data-bank-zone]');
+      if (!zone) return;
+      const chips = zone.querySelectorAll('.wb-chip.in-answer');
+      if (chips.length < 2) return;
+
+      const rect = chip.getBoundingClientRect();
+      drag = {
+        pointerId: e.pointerId,
+        chipEl: chip,
+        zoneEl: zone,
+        prefix: chip.dataset.bankPrefix || zone.dataset.bankZone || '',
+        fromIdx: Number(chip.dataset.answerIdx),
+        targetIdx: Number(chip.dataset.answerIdx),
+        startX: e.clientX,
+        startY: e.clientY,
+        offsetX: e.clientX - rect.left,
+        offsetY: e.clientY - rect.top,
+        width: rect.width,
+        height: rect.height,
+        dragging: false,
+        ghostEl: null
+      };
+    });
+
+    document.addEventListener('pointermove', (e) => {
+      if (!drag || e.pointerId !== drag.pointerId) return;
+      const dist = Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY);
+      if (!drag.dragging) {
+        if (dist < 8) return;
+        drag.dragging = true;
+        try { drag.chipEl.setPointerCapture?.(e.pointerId); } catch {}
+        drag.chipEl.classList.add('dragging-src');
+
+        const ghost = document.createElement('div');
+        ghost.className = 'wb-drag-ghost';
+        ghost.textContent = drag.chipEl.textContent;
+        ghost.style.width = `${Math.ceil(drag.width)}px`;
+        ghost.style.height = `${Math.ceil(drag.height)}px`;
+        ghost.style.transform = `translate3d(${e.clientX - drag.offsetX}px, ${e.clientY - drag.offsetY}px, 0)`;
+        document.body.appendChild(ghost);
+        drag.ghostEl = ghost;
+      }
+
+      e.preventDefault();
+      if (drag.ghostEl) {
+        drag.ghostEl.style.transform = `translate3d(${e.clientX - drag.offsetX}px, ${e.clientY - drag.offsetY}px, 0)`;
+      }
+
+      drag.zoneEl.querySelectorAll('.wb-chip.in-answer').forEach(el => {
+        el.classList.remove('drop-before', 'drop-after');
+      });
+
+      const res = computeDropTarget(drag.zoneEl, drag.fromIdx, e.clientX, e.clientY);
+      drag.targetIdx = res.toIdx;
+      if (res.indicatorEl && res.toIdx !== drag.fromIdx) {
+        res.indicatorEl.classList.add(res.indicatorCls);
+      }
+    }, { passive: false });
+
+    const finishDrag = (e, commit) => {
+      if (!drag || e.pointerId !== drag.pointerId) return;
+      const wasDragging = drag.dragging;
+      const prefix = drag.prefix;
+      const fromIdx = drag.fromIdx;
+      const toIdx = drag.targetIdx;
+      cleanupVisuals();
+
+      if (wasDragging) {
+        suppressBankClickUntil = Date.now() + 260;
+        if (commit && toIdx !== fromIdx) {
+          if (prefix === 'quiz') Engine.reorderQuizBankChip(fromIdx, toIdx);
+          else if (prefix === 's3') Engine.reorderS3BankChip(fromIdx, toIdx);
+        }
+      }
+    };
+
+    document.addEventListener('pointerup', (e) => finishDrag(e, true));
+    document.addEventListener('pointercancel', (e) => finishDrag(e, false));
+  };
+
+  /* =========================================================================
      GLOBAL EVENT DELEGATION
      ========================================================================= */
   const bindEvents = () => {
+    setupWordBankDrag();
+
+    document.addEventListener('focusin', (e) => {
+      if (e.target && e.target.classList?.contains('fb-memo-input')) {
+        Engine.pauseQuizAutoAdvance();
+      }
+    });
+
     document.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-action]');
       if (!btn) {
@@ -880,6 +1061,10 @@
           State.settingsPopoverOpen = false;
           changed = true;
         }
+        if (State.practicePopover && !e.target.closest('.practice-opt-popover') && !e.target.closest('.mobile-opt-trigger')) {
+          State.practicePopover = null;
+          changed = true;
+        }
         if (State.deckMenuId && !e.target.closest('.deck-menu-popover')) {
           State.deckMenuId = null;
           changed = true;
@@ -890,6 +1075,12 @@
 
       if (btn.disabled) return;
       const action = btn.dataset.action;
+      if ((action === 'remove-quiz-bank' || action === 'remove-s3-bank') && Date.now() < suppressBankClickUntil) {
+        return;
+      }
+      if ((action === 'speak-text' || action === 'toggle-bookmark') && btn.closest('.feedback-sheet')) {
+        Engine.pauseQuizAutoAdvance();
+      }
       if (STOP_PROP_ACTIONS.has(action)) e.stopPropagation();
 
       if (action === 'edit-memo' || action === 'we-field' || action === 'we-day-select' || action === 'csv-toggle-header' || action === 'toggle-skip-mastered') {
@@ -984,6 +1175,7 @@
       } else if (t.dataset.action === 'we-field' && State.wordEditor) {
         State.wordEditor[t.dataset.field] = t.value;
       } else if (t.dataset.action === 'edit-memo') {
+        if (t.classList?.contains('fb-memo-input')) Engine.pauseQuizAutoAdvance();
         const res = applyMemoValue(t.dataset.wordId, t.value, false);
         if (res.changed && State.view === 'book' && State.activeTab === 'growth') {
           updateGrowthSegmentCounts();
@@ -1007,10 +1199,11 @@
         }
         return closeModal();
       }
-      if (e.key === 'Escape' && (State.brandMenuOpen || State.roundPopoverOpen || State.settingsPopoverOpen || State.deckMenuId)) {
+      if (e.key === 'Escape' && (State.brandMenuOpen || State.roundPopoverOpen || State.settingsPopoverOpen || State.practicePopover || State.deckMenuId)) {
         State.brandMenuOpen = false;
         State.roundPopoverOpen = false;
         State.settingsPopoverOpen = false;
+        State.practicePopover = null;
         State.deckMenuId = null;
         return render();
       }

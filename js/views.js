@@ -392,20 +392,20 @@
       <div class="c-grid">
         <div class="flex-col gap-4">
           <section class="card flex-col gap-5">
-            <div class="flex items-start justify-between gap-4 flex-wrap">
-              <div>
-                <div class="flex items-center gap-2 mb-2 flex-wrap">
-                  <span class="badge badge-muted"><span class="status-dot ${selStatus.dot}"></span>${esc(selStatus.label)}</span>
-                  <span class="mono t-xs c-3">${selWords.length}단어 · 취약 ${selWrong}개 · 예문 ${selExStats.withBoth}/${selExStats.total}</span>
-                </div>
-                <h2 class="hero-day">${esc(selDay)}</h2>
+            <div class="flex-col gap-2">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="badge badge-muted"><span class="status-dot ${selStatus.dot}"></span>${esc(selStatus.label)}</span>
+                <span class="mono t-xs c-3">${selWords.length}단어 · 취약 ${selWrong}개 · 예문 ${selExStats.withBoth}/${selExStats.total}</span>
               </div>
-              <div class="ring-wrap" title="현재 회독 최고 정답률">
-                <svg width="58" height="58" viewBox="0 0 58 58">
-                  <circle cx="29" cy="29" r="23" fill="none" stroke="var(--surface-muted)" stroke-width="5"></circle>
-                  <circle cx="29" cy="29" r="23" fill="none" stroke="var(--brand)" stroke-width="5" stroke-linecap="round" stroke-dasharray="144.5" stroke-dashoffset="${dayRingOffset}"></circle>
-                </svg>
-                <span class="mono" style="position:absolute; font-size:11.5px; font-weight:700;">${selAcc != null ? selAcc + '%' : '0%'}</span>
+              <div class="hero-day-row">
+                <h2 class="hero-day">${esc(selDay)}</h2>
+                <div class="ring-wrap" title="현재 회독 최고 정답률">
+                  <svg width="58" height="58" viewBox="0 0 58 58">
+                    <circle cx="29" cy="29" r="23" fill="none" stroke="var(--surface-muted)" stroke-width="5"></circle>
+                    <circle cx="29" cy="29" r="23" fill="none" stroke="var(--brand)" stroke-width="5" stroke-linecap="round" stroke-dasharray="144.5" stroke-dashoffset="${dayRingOffset}"></circle>
+                  </svg>
+                  <span class="mono" style="position:absolute; font-size:11.5px; font-weight:700;">${selAcc != null ? selAcc + '%' : '0%'}</span>
+                </div>
               </div>
             </div>
 
@@ -611,30 +611,80 @@
       `;
     }
 
+    const renderPracticeOptionField = (optKey, title, options, activeVal) => {
+      const activeOpt = options.find(o => String(o.val) === String(activeVal)) || options[0];
+      const isOpen = State.practicePopover === optKey;
+      return `
+        <div>
+          <div class="desktop-only-choices">
+            <div class="sec-label mb-2">${esc(title)}</div>
+            <div class="choice-group">
+              ${options.map(o => `
+                <button type="button" data-action="set-opt" data-key="${esc(optKey)}" data-val="${esc(o.val)}" class="choice-pill ${String(o.val) === String(activeVal) ? 'active' : ''}" ${o.disabled ? `disabled title="${esc(o.disabledTitle || '')}"` : ''}>${esc(o.label)}</button>
+              `).join('')}
+            </div>
+          </div>
+          <div class="mobile-opt-field">
+            <div class="popover-anchor w-full">
+              <button type="button" data-action="toggle-practice-popover" data-pop-key="${esc(optKey)}" class="mobile-opt-trigger ${isOpen ? 'active' : ''}" aria-haspopup="menu" aria-expanded="${isOpen ? 'true' : 'false'}">
+                <span class="mobile-opt-label">${esc(title)}</span>
+                <span class="mobile-opt-value"><span>${esc(activeOpt ? activeOpt.label : '')}</span>${Icons.chevDown(13)}</span>
+              </button>
+              ${isOpen ? `
+                <div class="studio-popover practice-opt-popover" role="menu">
+                  <div class="sec-label" style="padding:2px 6px 4px;">${esc(title)} 선택</div>
+                  ${options.map(o => {
+                    const isActive = String(o.val) === String(activeVal);
+                    return `
+                      <button type="button" data-action="set-practice-opt" data-key="${esc(optKey)}" data-val="${esc(o.val)}" class="practice-pop-opt ${isActive ? 'active' : ''}" role="menuitemradio" aria-checked="${isActive ? 'true' : 'false'}" ${o.disabled ? `disabled title="${esc(o.disabledTitle || '')}"` : ''}>
+                        <span>${esc(o.label)}</span>
+                        ${isActive ? `<span class="practice-pop-check">${Icons.check(14)}</span>` : ''}
+                      </button>
+                    `;
+                  }).join('')}
+                </div>
+              ` : ''}
+            </div>
+          </div>
+        </div>
+      `;
+    };
+
+    const mockScopeOpts = [
+      { val: 'learned', label: '학습한 DAY 전체' },
+      { val: 'all', label: '전체 단어장' },
+      { val: 'wrong', label: '오답 집중' },
+      { val: 'bookmark', label: '별표 단어' }
+    ];
+    const mockCountOpts = [10, 20, 30].map(n => ({ val: n, label: `${n}문항` }));
+    const matchModeOpts = [
+      { val: 'meaning', label: '단어 ↔ 뜻' },
+      {
+        val: 'reading',
+        label: '한자 ↔ 읽기',
+        disabled: readingEligibleCount < CFG.MATCH_PAIRS_PER_ROUND,
+        disabledTitle: '한자와 읽기가 등록된 단어가 5개 이상 필요합니다'
+      }
+    ];
+    const matchScopeOpts = [
+      { val: 'recent', label: '최근 학습 DAY' },
+      { val: 'wrong', label: '오답 집중' },
+      { val: 'bookmark', label: '별표 단어' },
+      { val: 'random', label: '전체 랜덤' }
+    ];
+
     return `
       <div class="practice-grid">
         <section class="card practice-card">
           <div class="flex items-center justify-between gap-2 flex-wrap">
             <div class="flex items-center gap-2" style="color:var(--brand);">${Icons.target(20)}<h2 class="t-md c-1" style="margin:0;">전 범위 통합 모의고사</h2></div>
-            <span class="badge badge-muted mono">20s · 35s · 45s</span>
           </div>
           <p class="t-sm c-2" style="margin:0;">문장 빈칸(20초) · 어절 조립(35초) · 문장 듣기 조립(45초) 3유형으로 실전 감각을 점검합니다. (어절 난이도: ${r >= 3 ? '어려움' : r === 2 ? '보통' : '쉬움'})</p>
-          <div>
-            <div class="sec-label mb-2">출제 범위</div>
-            <div class="choice-group">
-              <button data-action="set-opt" data-key="mockScope" data-val="learned" class="choice-pill ${State.mockScope === 'learned' ? 'active' : ''}">학습한 DAY 전체</button>
-              <button data-action="set-opt" data-key="mockScope" data-val="all" class="choice-pill ${State.mockScope === 'all' ? 'active' : ''}">전체 단어장</button>
-              <button data-action="set-opt" data-key="mockScope" data-val="wrong" class="choice-pill ${State.mockScope === 'wrong' ? 'active' : ''}">오답 집중</button>
-              <button data-action="set-opt" data-key="mockScope" data-val="bookmark" class="choice-pill ${State.mockScope === 'bookmark' ? 'active' : ''}">별표 단어</button>
-            </div>
+          <div class="practice-opts-stack">
+            ${renderPracticeOptionField('mockScope', '출제 범위', mockScopeOpts, State.mockScope)}
+            ${renderPracticeOptionField('mockCount', '문항 수', mockCountOpts, State.mockCount)}
           </div>
-          <div>
-            <div class="sec-label mb-2">문항 수</div>
-            <div class="choice-group">
-              ${[10, 20, 30].map(n => `<button data-action="set-opt" data-key="mockCount" data-val="${n}" class="choice-pill ${State.mockCount === n ? 'active' : ''}">${n}문항</button>`).join('')}
-            </div>
-            ${mockTargetHtml}
-          </div>
+          ${mockTargetHtml}
           <div class="practice-cta">
             <button data-action="launch-mock" class="btn btn-primary btn-lg w-full" ${mockAvailCount === 0 ? 'disabled' : ''}>모의고사 시작하기</button>
           </div>
@@ -646,27 +696,13 @@
             <span class="badge badge-amber mono">3라운드 · 60s</span>
           </div>
           <p class="t-sm c-2" style="margin:0;">통합 60초 제한 시간 안에 3라운드(15쌍)를 빠르게 짝지으세요. 실수하거나 시간 내 못 맞춘 단어는 취약 오답에 자동 반영됩니다.</p>
-          ${isJa ? `
-            <div>
-              <div class="sec-label mb-2">매칭 방식 (JLPT)</div>
-              <div class="choice-group">
-                <button data-action="set-opt" data-key="matchMode" data-val="meaning" class="choice-pill ${activeMatchMode === 'meaning' ? 'active' : ''}">단어 ↔ 뜻</button>
-                <button data-action="set-opt" data-key="matchMode" data-val="reading" class="choice-pill ${activeMatchMode === 'reading' ? 'active' : ''}" ${readingEligibleCount < CFG.MATCH_PAIRS_PER_ROUND ? 'disabled title="한자와 읽기가 등록된 단어가 5개 이상 필요합니다"' : ''}>한자 ↔ 읽기</button>
-              </div>
-            </div>
-          ` : ''}
-          <div>
-            <div class="sec-label mb-2">출제 범위</div>
-            <div class="choice-group">
-              <button data-action="set-opt" data-key="matchScope" data-val="recent" class="choice-pill ${State.matchScope === 'recent' ? 'active' : ''}">최근 학습 DAY</button>
-              <button data-action="set-opt" data-key="matchScope" data-val="wrong" class="choice-pill ${State.matchScope === 'wrong' ? 'active' : ''}">오답 집중</button>
-              <button data-action="set-opt" data-key="matchScope" data-val="bookmark" class="choice-pill ${State.matchScope === 'bookmark' ? 'active' : ''}">별표 단어</button>
-              <button data-action="set-opt" data-key="matchScope" data-val="random" class="choice-pill ${State.matchScope === 'random' ? 'active' : ''}">전체 랜덤</button>
-            </div>
-            ${matchTargetHtml}
+          <div class="practice-opts-stack">
+            ${isJa ? renderPracticeOptionField('matchMode', '매칭 방식 (JLPT)', matchModeOpts, activeMatchMode) : ''}
+            ${renderPracticeOptionField('matchScope', '출제 범위', matchScopeOpts, State.matchScope)}
           </div>
+          ${matchTargetHtml}
           <div class="practice-cta">
-            <button data-action="launch-match" class="btn btn-outline btn-lg w-full">짝맞추기 시작하기</button>
+            <button data-action="launch-match" class="btn btn-primary btn-lg w-full">짝맞추기 시작하기</button>
           </div>
         </section>
       </div>
@@ -1027,19 +1063,23 @@
     const selectedChips = bank.selectedIds.map(id => byId.get(id)).filter(Boolean);
     const zoneCls = answered ? (isOk ? 'ok' : 'no') : (selectedChips.length ? 'filled' : '');
 
+    const hintTxt = !answered && selectedChips.length >= 2
+      ? '올려둔 조각을 끌어 순서를 바꿀 수 있습니다'
+      : '어절 조각을 순서대로 눌러 문장을 완성하세요';
+
     return `
       <div class="flex-col gap-3">
         <div class="flex items-center justify-between gap-2">
-          <span class="t-xs fw-700 c-2">어절 조각을 순서대로 눌러 문장을 완성하세요</span>
+          <span class="t-xs fw-700 c-2">${hintTxt}</span>
           <div class="flex items-center gap-2">
             <span class="badge badge-muted">${esc(bank.difficultyLabel)}</span>
             ${!answered && selectedChips.length ? `<button type="button" data-action="clear-${actionPrefix}-bank" class="btn btn-outline btn-xs">초기화</button>` : ''}
           </div>
         </div>
-        <div class="wb-answer-zone ${zoneCls}">
+        <div class="wb-answer-zone ${zoneCls}" data-bank-zone="${esc(actionPrefix)}">
           ${selectedChips.length
-            ? selectedChips.map(ch => `
-                <button type="button" data-action="remove-${actionPrefix}-bank" data-chip-id="${esc(ch.id)}" class="wb-chip in-answer" ${answered ? 'disabled' : ''}>${esc(ch.text)}</button>
+            ? selectedChips.map((ch, idx) => `
+                <button type="button" data-action="remove-${actionPrefix}-bank" data-chip-id="${esc(ch.id)}" data-bank-prefix="${esc(actionPrefix)}" data-answer-idx="${idx}" class="wb-chip in-answer" ${answered ? 'disabled' : ''}>${esc(ch.text)}</button>
               `).join('')
             : `<span class="wb-placeholder">아래 어절 조각을 탭해 해석을 조립하세요</span>`}
         </div>
@@ -1365,11 +1405,17 @@
             <div class="flex-col gap-3">
               <div class="card-soft" style="background:${f.s3Ok ? 'var(--success-soft)' : 'var(--danger-soft)'}; border-color:${f.s3Ok ? 'var(--success-border)' : 'var(--danger-border)'};">
                 <div class="flex items-center justify-between gap-2 mb-1 flex-wrap">
-                  <span class="t-sm fw-800" style="color:${f.s3Ok ? 'var(--success)' : 'var(--danger)'};">${f.s3Ok ? '정확하게 조립했습니다!' : '아쉽습니다 · 모범 해석을 확인하세요'}</span>
+                  <span class="t-sm fw-800" style="color:${f.s3Ok ? 'var(--success)' : 'var(--danger)'};">${f.s3Ok ? (f.s3OverrideUsed ? '정답으로 인정됨' : (f.s3FlexibleOk ? '정답입니다! (자연스러운 다른 어순 인정)' : '정확하게 조립했습니다!')) : '아쉽습니다 · 모범 해석을 확인하세요'}</span>
                   <span class="badge ${f.s3Ok ? 'badge-mint' : 'badge-rose'}">${esc(cur.targetWord)}${cur.targetReading ? ` (${esc(cur.targetReading)})` : ''} · ${esc(cur.targetMeaning)}</span>
                 </div>
                 <p class="t-base fw-700 c-1" style="margin:4px 0 0;">${esc(bank.answerText)}</p>
               </div>
+              ${f.s3CanOverride ? `
+                <div class="flex items-center justify-between gap-2 card-soft" style="background:var(--surface); padding:9px 12px;">
+                  <span class="t-xs c-2">자연스러운 다른 어순이라면 직접 정답 처리할 수 있습니다.</span>
+                  <button type="button" data-action="override-s3-ok" class="btn btn-mint btn-xs">내 답 정답 인정</button>
+                </div>
+              ` : ''}
               <button data-action="s3-next" class="btn ${f.s3Ok ? 'btn-mint' : 'btn-primary'} btn-lg w-full">${f.s3Idx + 1 < f.s3Items.length ? '다음 문장' : '문장 훈련 완료'}</button>
             </div>
           `}
@@ -1501,7 +1547,7 @@
                   ${fb.ok ? Icons.fbOk(26) : (fb.isTimeout ? Icons.fbTime(26) : Icons.fbNo(26))}
                   <div style="min-width:0;">
                     <div class="flex items-center gap-2 flex-wrap">
-                      <h3 class="fb-title" style="color:${fb.ok ? 'var(--success)' : 'var(--danger)'};">${fb.ok ? (fb.overridden ? '정답으로 인정됨' : (fb.graduated ? '정답! 취약에서 복구' : '정답입니다!')) : (fb.isTimeout ? '시간 초과' : '아쉽습니다')}</h3>
+                      <h3 class="fb-title" style="color:${fb.ok ? 'var(--success)' : 'var(--danger)'};">${fb.ok ? (fb.overridden ? '정답으로 인정됨' : (fb.flexibleOk ? '정답! (자연스러운 다른 어순 인정)' : (fb.graduated ? '정답! 취약에서 복구' : '정답입니다!'))) : (fb.isTimeout ? '시간 초과' : '아쉽습니다')}</h3>
                       ${nextStMeta ? `<span class="badge badge-muted" style="height:20px; font-size:10.5px;">${esc(nextStMeta.label)}</span>` : ''}
                     </div>
                     <p class="t-base fw-700 c-1" style="margin:2px 0 0;">
@@ -1516,15 +1562,15 @@
               </div>
               ${fb.canOverride ? `
                 <div class="flex items-center justify-between gap-2 card-soft" style="background:var(--surface); padding:9px 12px;">
-                  <span class="t-xs c-2">동의어 표현이 맞는 뜻이라면 직접 정답 처리할 수 있습니다.</span>
+                  <span class="t-xs c-2">${fb.overrideKind === 'bank' ? '자연스러운 다른 어순이라면 직접 정답 처리할 수 있습니다.' : '동의어 표현이 맞는 뜻이라면 직접 정답 처리할 수 있습니다.'}</span>
                   <button type="button" data-action="override-typing-ok" class="btn btn-mint btn-xs">내 답 정답 인정</button>
                 </div>
               ` : ''}
-              ${w.example ? `<div class="t-sm c-2"><span class="${isJa ? 'jp-text' : ''}" ${langAttr}>${esc(w.example)}</span>${w.translation ? ` <span class="c-3">(${esc(w.translation)})</span>` : ''}</div>` : ''}
+              ${w.example ? `<div class="t-sm c-2 fb-example-text"><span class="${isJa ? 'jp-text' : ''}" ${langAttr}>${esc(w.example)}</span>${w.translation ? ` <span class="c-3">(${esc(w.translation)})</span>` : ''}</div>` : ''}
               <input type="text" class="input fb-memo-input" data-action="edit-memo" data-word-id="${esc(w.id)}" placeholder="이 단어에 1줄 메모 남기기..." value="${esc(book.memos[w.id] || '')}" />
             </div>
             <div class="feedback-sheet-footer">
-              <button data-action="quiz-next" class="btn ${fb.ok ? 'btn-mint' : 'btn-rose'} w-full fb-next-btn">${f.qAutoAdvancing ? '자동으로 다음 문제 이동 중... (바로 넘어가기)' : '다음 문제'}</button>
+              <button id="fb-next-btn" data-action="quiz-next" class="btn ${fb.ok ? 'btn-mint' : 'btn-rose'} w-full fb-next-btn">${f.qAutoAdvancing ? `다음 문제 (${f.qAutoSec || 10}초 후 자동 이동)` : '다음 문제'}</button>
             </div>
           </div>
         </div>
